@@ -7,10 +7,10 @@
 }
 
 :root {
-  --color-bg: #F7F7F5;
+  --color-bg: #f7f7f5;
   --color-surface: #ffffff;
-  --color-border: #E5E5E2;
-  --color-border-hover: #CFCFCC;
+  --color-border: #e5e5e2;
+  --color-border-hover: #cfcfcc;
   --color-text-primary: #1a1a1a;
   --color-text-secondary: #555550;
   --color-text-tertiary: #999992;
@@ -26,7 +26,7 @@ body,
 }
 
 body {
-  font-family: 'DM Sans', sans-serif;
+  font-family: "DM Sans", sans-serif;
   background: var(--color-bg);
   color: var(--color-text-primary);
   font-size: 14px;
@@ -34,7 +34,7 @@ body {
 
 button {
   cursor: pointer;
-  font-family: 'DM Sans', sans-serif;
+  font-family: "DM Sans", sans-serif;
 }
 
 .app-root {
@@ -127,18 +127,20 @@ button {
   color: var(--color-text-secondary);
   font-size: 13.5px;
   font-weight: 400;
-  transition: background 0.15s, color 0.15s;
+  transition:
+    background 0.15s,
+    color 0.15s;
   margin-bottom: 2px;
   text-decoration: none;
   border: none;
   background: transparent;
   width: 100%;
   text-align: left;
-  font-family: 'DM Sans', sans-serif;
+  font-family: "DM Sans", sans-serif;
 }
 
 .nav-item:hover {
-  background: #F4F4F2;
+  background: #f4f4f2;
   color: var(--color-text-primary);
 }
 
@@ -159,7 +161,7 @@ button {
 
 .nav-badge {
   margin-left: auto;
-  background: #E8E8E5;
+  background: #e8e8e5;
   color: #666;
   font-size: 10px;
   font-weight: 500;
@@ -188,24 +190,24 @@ button {
   background: transparent;
   width: 100%;
   text-align: left;
-  font-family: 'DM Sans', sans-serif;
+  font-family: "DM Sans", sans-serif;
 }
 
 .user-chip:hover {
-  background: #F4F4F2;
+  background: #f4f4f2;
 }
 
 .avatar {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: #E0EAF8;
+  background: #e0eaf8;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 11px;
   font-weight: 600;
-  color: #185FA5;
+  color: #185fa5;
   flex-shrink: 0;
 }
 
@@ -226,6 +228,19 @@ button {
 .user-role {
   font-size: 11px;
   color: var(--color-text-tertiary);
+}
+
+.org-switcher-container {
+  width: 100%;
+  overflow: hidden;
+  display: flex;
+  justify-content: flex-start;
+}
+
+.org-switcher-container .cl-organizationSwitcherTrigger {
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box;
 }
 
 /* MAIN WRAP */
@@ -269,6 +284,22 @@ button {
   gap: 10px;
 }
 
+.topbar-hint {
+  padding: 4px 10px;
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+  border: 1px solid var(--color-border);
+  border-radius: 20px;
+}
+.user-button-container .cl-userButtonOuterIdentifier {
+  display: none !important;
+}
+
+.user-button-container .cl-userButtonTrigger {
+  padding: 0 !important;
+  gap: 0 !important;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -279,8 +310,10 @@ button {
   font-weight: 500;
   cursor: pointer;
   border: none;
-  font-family: 'DM Sans', sans-serif;
-  transition: background 0.15s, opacity 0.15s;
+  font-family: "DM Sans", sans-serif;
+  transition:
+    background 0.15s,
+    opacity 0.15s;
 }
 
 .btn-primary {
@@ -299,7 +332,7 @@ button {
 }
 
 .btn-ghost:hover {
-  background: #F4F4F2;
+  background: #f4f4f2;
 }
 
 .btn i {
@@ -330,7 +363,7 @@ button {
   border-top: none;
   border-left: none;
   border-right: none;
-  font-family: 'DM Sans', sans-serif;
+  font-family: "DM Sans", sans-serif;
 }
 
 .tab:hover {
@@ -346,7 +379,7 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #ECECEA;
+  background: #ececea;
   color: #666;
   font-size: 10px;
   font-weight: 600;
@@ -423,7 +456,7 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #F7F7F5;
+  background: #f7f7f5;
   border: 1px solid var(--color-border);
   border-radius: 8px;
   padding: 6px 12px;
@@ -442,7 +475,7 @@ button {
   font-size: 13px;
   color: var(--color-text-primary);
   outline: none;
-  font-family: 'DM Sans', sans-serif;
+  font-family: "DM Sans", sans-serif;
   width: 100%;
 }
 
@@ -461,11 +494,11 @@ button {
   font-size: 12.5px;
   color: var(--color-text-secondary);
   cursor: pointer;
-  font-family: 'DM Sans', sans-serif;
+  font-family: "DM Sans", sans-serif;
 }
 
 .filter-btn:hover {
-  background: #F4F4F2;
+  background: #f4f4f2;
 }
 
 .table-actions {
@@ -488,7 +521,7 @@ thead th {
   padding: 10px 20px;
   text-align: left;
   border-bottom: 1px solid var(--color-border);
-  background: #FAFAF8;
+  background: #fafaf8;
   white-space: nowrap;
 }
 
@@ -503,11 +536,11 @@ tbody tr:last-child {
 }
 
 tbody tr:hover {
-  background: #FAFAF8;
+  background: #fafaf8;
 }
 
 tbody tr.selected {
-  background: #F0F5FF;
+  background: #f0f5ff;
 }
 
 tbody td {
@@ -536,28 +569,28 @@ tbody td {
 }
 
 .av-blue {
-  background: #E6F1FB;
-  color: #185FA5;
+  background: #e6f1fb;
+  color: #185fa5;
 }
 
 .av-teal {
-  background: #E1F5EE;
-  color: #0F6E56;
+  background: #e1f5ee;
+  color: #0f6e56;
 }
 
 .av-amber {
-  background: #FAEEDA;
-  color: #854F0B;
+  background: #faeeda;
+  color: #854f0b;
 }
 
 .av-coral {
-  background: #FAECE7;
-  color: #993C1D;
+  background: #faece7;
+  color: #993c1d;
 }
 
 .av-purple {
-  background: #EEEDFE;
-  color: #534AB7;
+  background: #eeedfe;
+  color: #534ab7;
 }
 
 .client-name {
@@ -568,7 +601,7 @@ tbody td {
 .client-id {
   font-size: 11px;
   color: var(--color-text-tertiary);
-  font-family: 'DM Mono', monospace;
+  font-family: "DM Mono", monospace;
 }
 
 .badge {
@@ -581,28 +614,28 @@ tbody td {
 }
 
 .badge-corp {
-  background: #E6F1FB;
-  color: #0C447C;
+  background: #e6f1fb;
+  color: #0c447c;
 }
 
 .badge-ind {
-  background: #F1EFE8;
-  color: #5F5E5A;
+  background: #f1efe8;
+  color: #5f5e5a;
 }
 
 .badge-active {
-  background: #EAF3DE;
-  color: #3B6D11;
+  background: #eaf3de;
+  color: #3b6d11;
 }
 
 .badge-pending {
-  background: #FAEEDA;
-  color: #854F0B;
+  background: #faeeda;
+  color: #854f0b;
 }
 
 .badge-inactive {
-  background: #F1EFE8;
-  color: #5F5E5A;
+  background: #f1efe8;
+  color: #5f5e5a;
 }
 
 .action-dots {
@@ -622,11 +655,13 @@ tbody td {
   align-items: center;
   justify-content: center;
   color: var(--color-text-tertiary);
-  transition: background 0.12s, color 0.12s;
+  transition:
+    background 0.12s,
+    color 0.12s;
 }
 
 .action-btn:hover {
-  background: #F0F0ED;
+  background: #f0f0ed;
   color: var(--color-text-primary);
 }
 
@@ -635,7 +670,7 @@ tbody td {
 }
 
 .amount-cell {
-  font-family: 'DM Mono', monospace;
+  font-family: "DM Mono", monospace;
   font-size: 12.5px;
 }
 
@@ -662,7 +697,7 @@ tbody td {
   align-items: center;
   justify-content: center;
   font-size: 12px;
-  font-family: 'DM Sans', sans-serif;
+  font-family: "DM Sans", sans-serif;
   color: var(--color-text-secondary);
 }
 
@@ -701,7 +736,7 @@ tbody td {
   display: flex;
   flex-direction: column;
   transform: translateX(100%);
-  transition: transform 0.25s cubic-bezier(.4, 0, .2, 1);
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   z-index: 100;
 }
 
@@ -737,7 +772,7 @@ tbody td {
 }
 
 .panel-close:hover {
-  background: #F4F4F2;
+  background: #f4f4f2;
 }
 
 .panel-body {
@@ -836,13 +871,13 @@ tbody td {
   cursor: pointer;
   border: 1px solid var(--color-border);
   background: #fff;
-  font-family: 'DM Sans', sans-serif;
+  font-family: "DM Sans", sans-serif;
   color: var(--color-text-secondary);
   transition: background 0.12s;
 }
 
 .panel-btn:hover {
-  background: #F7F7F5;
+  background: #f7f7f5;
 }
 
 .panel-btn i {
@@ -880,7 +915,7 @@ tbody td {
 }
 
 .invoice-panel-row.header {
-  background: #FAFAF8;
+  background: #fafaf8;
   font-weight: 600;
   color: var(--color-text-tertiary);
   text-transform: uppercase;
@@ -967,7 +1002,7 @@ tbody td {
   border-radius: 8px;
   border: 1px solid var(--color-border);
   font-size: 13px;
-  font-family: 'DM Sans', sans-serif;
+  font-family: "DM Sans", sans-serif;
   color: var(--color-text-primary);
   outline: none;
   background: #fff;
@@ -1002,58 +1037,85 @@ tbody td {
   color: var(--color-text-tertiary);
 }
 
-/* LOGIN */
-.login-page {
+/* AUTH */
+.auth-shell {
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--color-bg);
   padding: 24px;
+  background:
+    radial-gradient(
+      circle at top left,
+      rgba(24, 95, 165, 0.08),
+      transparent 35%
+    ),
+    radial-gradient(
+      circle at bottom right,
+      rgba(26, 26, 26, 0.05),
+      transparent 32%
+    ),
+    var(--color-bg);
 }
 
-.login-card {
+.auth-card {
+  width: 100%;
+  max-width: 480px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   padding: 32px;
-  width: 100%;
-  max-width: 400px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.05);
 }
 
-.login-card .logo-mark {
-  justify-content: center;
-  margin-bottom: 24px;
-}
-
-.login-card h2 {
-  font-size: 18px;
-  font-weight: 600;
-  text-align: center;
-  margin-bottom: 20px;
+.auth-card h2 {
+  margin-top: 20px;
+  margin-bottom: 12px;
+  font-size: 20px;
   letter-spacing: -0.3px;
 }
 
-.login-form {
+.auth-card-loading {
+  max-width: 360px;
+}
+
+.auth-copy {
+  color: var(--color-text-secondary);
+  line-height: 1.55;
+}
+
+.auth-actions {
   display: flex;
-  flex-direction: column;
-  gap: 16px;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 24px;
 }
 
-.login-form .form-group input {
-  width: 100%;
+.auth-actions > * {
+  flex: 1 1 150px;
 }
 
-.login-hint {
+.auth-note {
   margin-top: 16px;
   font-size: 12px;
   color: var(--color-text-tertiary);
-  text-align: center;
 }
 
-.login-hint strong {
-  color: var(--color-text-secondary);
-  font-weight: 600;
+.org-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+  flex-wrap: wrap;
+}
+
+.org-switcher-wrap {
+  display: flex;
+  align-items: center;
+}
+
+.org-switcher-wrap > * {
+  max-width: 220px;
 }
 
 /* TOAST */
@@ -1072,15 +1134,15 @@ tbody td {
 }
 
 .toast.error {
-  background: #FAECE7;
-  color: #993C1D;
-  border-color: #F0C4B8;
+  background: #faece7;
+  color: #993c1d;
+  border-color: #f0c4b8;
 }
 
 .toast.success {
-  background: #EAF3DE;
-  color: #3B6D11;
-  border-color: #C5DCA8;
+  background: #eaf3de;
+  color: #3b6d11;
+  border-color: #c5dca8;
 }
 
 @media (max-width: 900px) {

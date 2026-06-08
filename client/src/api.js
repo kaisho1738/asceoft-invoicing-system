@@ -8,15 +8,6 @@ async function handleResponse(response) {
   return json;
 }
 
-export async function loginUser(username, password) {
-  const response = await fetch(`${API_BASE}/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password })
-  });
-  return handleResponse(response);
-}
-
 export async function fetchClients(token) {
   const response = await fetch(`${API_BASE}/clients`, {
     headers: { Authorization: `Bearer ${token}` }
