@@ -2,3 +2,8 @@ node_modules/
 .DS_Store
 dist/
 /build
+client/.agents/
+.env.local
+.env
+.gitignore
+skills-lock.json
