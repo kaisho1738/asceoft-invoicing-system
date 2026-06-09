@@ -1,5 +1,5 @@
 import { useNavigate, useLocation } from "react-router-dom";
-import { OrganizationSwitcher, UserButton } from "@clerk/react";
+import { OrganizationSwitcher, UserButton } from "../auth";
 
 export default function AppShell({
   breadcrumb,

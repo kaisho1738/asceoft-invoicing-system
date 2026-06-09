@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { UserButton, useAuth, SignIn, SignUp } from "@clerk/react";
+import { UserButton, useAuth, SignIn, SignUp } from "./auth";
 import ClientsPage from "./pages/ClientsPage";
 import InvoicesPage from "./pages/InvoicesPage";
 

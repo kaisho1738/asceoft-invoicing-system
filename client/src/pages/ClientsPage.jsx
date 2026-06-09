@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { Show, useAuth } from "@clerk/react";
-import { fetchClients, addClientById, fetchInvoices } from "../api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Show, useAuth } from "../auth";
+import { fetchClients, fetchAllInvoices, createClient, updateClient, deleteClient, fetchInvoices } from "../api";
 import AppShell from "../components/AppShell";
 import { SEED_INVOICES } from "../data/mockInvoices";
 import {
@@ -12,6 +12,26 @@ import {
   matchesClientSearch,
 } from "../utils/formatters";
 
+function emptyClientForm() {
+  return {
+    first_name: "",
+    last_name: "",
+    company_name: "",
+    tin: "",
+    email: "",
+    phone: "",
+    address: "",
+  };
+}
+
+function getClientType(client) {
+  return client.company_name?.trim() ? "Corporate" : "Individual";
+}
+
+function getClientStatus(client, invoiceClientIds) {
+  return invoiceClientIds.has(client.customer_id) ? "Active" : "Inactive";
+}
+
 const CUSTOMER_TABS = [
   { id: "all", label: "All Clients" },
   { id: "Corporate", label: "Corporate" },
@@ -22,24 +42,31 @@ const CUSTOMER_TABS = [
 export default function ClientsPage() {
   const { isSignedIn, orgId, getToken } = useAuth();
   const [clients, setClients] = useState([]);
+  const [organizationInvoices, setOrganizationInvoices] = useState([]);
   const [selectedClient, setSelectedClient] = useState(null);
   const [invoices, setInvoices] = useState([]);
-  const [customerId, setCustomerId] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [detailPanelOpen, setDetailPanelOpen] = useState(false);
-  const [modalOpen, setModalOpen] = useState(false);
+  const [clientModalOpen, setClientModalOpen] = useState(false);
+  const [clientFormMode, setClientFormMode] = useState("create");
+  const [clientForm, setClientForm] = useState(emptyClientForm());
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleteTargetClient, setDeleteTargetClient] = useState(null);
   const [activeTab, setActiveTab] = useState("all");
   const [invoiceTotals, setInvoiceTotals] = useState({});
+  const refreshMessageTimer = useRef(null);
 
   useEffect(() => {
     if (!isSignedIn || !orgId) {
       setClients([]);
+      setOrganizationInvoices([]);
       setSelectedClient(null);
       setInvoices([]);
       setDetailPanelOpen(false);
-      setModalOpen(false);
+      setClientModalOpen(false);
+      setClientForm(emptyClientForm());
       setSearchQuery("");
       setInvoiceTotals({});
       return;
@@ -47,43 +74,196 @@ export default function ClientsPage() {
     loadClients();
   }, [isSignedIn, orgId]);
 
+  useEffect(() => {
+    return () => {
+      if (refreshMessageTimer.current) {
+        window.clearTimeout(refreshMessageTimer.current);
+      }
+    };
+  }, []);
+
   const filteredClients = useMemo(() => {
-    if (!searchQuery.trim()) return clients;
-    return clients.filter((client) => matchesClientSearch(client, searchQuery));
-  }, [clients, searchQuery]);
+    const invoiceClientIds = new Set(organizationInvoices.map((invoice) => invoice.customer_id));
+
+    let visibleClients = clients;
+    if (activeTab !== "all") {
+      visibleClients = visibleClients.filter((client) => {
+        if (activeTab === "Corporate") return getClientType(client) === "Corporate";
+        if (activeTab === "Individual") return getClientType(client) === "Individual";
+        if (activeTab === "Inactive") return getClientStatus(client, invoiceClientIds) === "Inactive";
+        return true;
+      });
+    }
+
+    if (!searchQuery.trim()) return visibleClients;
+    return visibleClients.filter((client) => matchesClientSearch(client, searchQuery));
+  }, [clients, organizationInvoices, searchQuery, activeTab]);
+
+  const invoiceClientIds = useMemo(
+    () => new Set(organizationInvoices.map((invoice) => invoice.customer_id)),
+    [organizationInvoices],
+  );
+
+  const tabCounts = useMemo(() => {
+    return {
+      all: clients.length,
+      Corporate: clients.filter((client) => getClientType(client) === "Corporate").length,
+      Individual: clients.filter((client) => getClientType(client) === "Individual").length,
+      Inactive: clients.filter((client) => getClientStatus(client, invoiceClientIds) === "Inactive").length,
+    };
+  }, [clients, invoiceClientIds]);
 
   async function loadClients() {
     try {
       const token = await getToken();
       if (!token) throw new Error("Unable to load your Clerk session");
-      const clientData = await fetchClients(token);
+      const [clientData, invoiceData] = await Promise.all([
+        fetchClients(token),
+        fetchAllInvoices(token),
+      ]);
       setClients(clientData);
+      setOrganizationInvoices(invoiceData);
       setError("");
     } catch (err) {
       setError(err.message);
     }
   }
 
-  async function handleAddClient(event) {
+  async function refreshClients() {
+    await loadClients();
+    setMessage("Client records refreshed");
+  }
+
+  useEffect(() => {
+    if (message !== "Client records refreshed") return undefined;
+
+    if (refreshMessageTimer.current) {
+      window.clearTimeout(refreshMessageTimer.current);
+    }
+
+    refreshMessageTimer.current = window.setTimeout(() => {
+      setMessage("");
+      refreshMessageTimer.current = null;
+    }, 3000);
+
+    return () => {
+      if (refreshMessageTimer.current) {
+        window.clearTimeout(refreshMessageTimer.current);
+      }
+    };
+  }, [message]);
+
+  function openCreateClientModal() {
+    setClientFormMode("create");
+    setClientForm(emptyClientForm());
+    setError("");
+    setMessage("");
+    setClientModalOpen(true);
+  }
+
+  function openEditClientModal(client) {
+    if (!client) return;
+    setClientFormMode("edit");
+    setClientForm({
+      first_name: client.first_name || "",
+      last_name: client.last_name || "",
+      company_name: client.company_name || "",
+      tin: client.tin || "",
+      email: client.email || "",
+      phone: client.phone || "",
+      address: client.address || "",
+    });
+    setSelectedClient(client);
+    setError("");
+    setMessage("");
+    setClientModalOpen(true);
+  }
+
+  function closeClientModal() {
+    setClientModalOpen(false);
+    setClientForm(emptyClientForm());
+  }
+
+  function openDeleteConfirm(client) {
+    if (!client) return;
+    setDeleteTargetClient(client);
+    setDeleteConfirmOpen(true);
+  }
+
+  function closeDeleteConfirm() {
+    setDeleteConfirmOpen(false);
+    setDeleteTargetClient(null);
+  }
+
+  function handleClientOverlayClick(event) {
+    if (event.target === event.currentTarget) closeClientModal();
+  }
+
+  function updateClientField(field, value) {
+    setClientForm((prev) => ({ ...prev, [field]: value }));
+  }
+
+  async function handleSaveClient(event) {
     event.preventDefault();
-    const id = Number(customerId);
-    if (!id) {
-      setError("Enter a valid customer_id");
+
+    const payload = {
+      first_name: clientForm.first_name.trim(),
+      last_name: clientForm.last_name.trim(),
+      company_name: clientForm.company_name.trim(),
+      tin: clientForm.tin.trim(),
+      email: clientForm.email.trim(),
+      phone: clientForm.phone.trim(),
+      address: clientForm.address.trim(),
+    };
+
+    if (!payload.first_name || !payload.last_name || !payload.tin || !payload.email || !payload.phone || !payload.address) {
+      setError("Fill in all required client fields");
       return;
     }
+
     try {
       const token = await getToken();
       if (!token) throw new Error("Unable to load your Clerk session");
-      await addClientById(token, id);
-      setCustomerId("");
+
+      const savedClient = clientFormMode === "edit" && selectedClient
+        ? await updateClient(token, selectedClient.customer_id, payload)
+        : await createClient(token, payload);
+
       setError("");
-      setMessage("Client added successfully");
-      setModalOpen(false);
-      loadClients();
+      setMessage(clientFormMode === "edit" ? "Client updated successfully" : "Client created successfully");
+      closeClientModal();
+      setSelectedClient(savedClient);
+      setDetailPanelOpen(true);
+      await loadClients();
     } catch (err) {
       setError(err.message);
       setMessage("");
     }
+  }
+
+  async function handleDeleteClient(client = selectedClient) {
+    if (!client) return;
+
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Unable to load your Clerk session");
+      await deleteClient(token, client.customer_id);
+      setError("");
+      setMessage("Client removed successfully");
+      if (selectedClient?.customer_id === client.customer_id) {
+        closePanel();
+      }
+      await loadClients();
+    } catch (err) {
+      setError(err.message);
+      setMessage("");
+    }
+  }
+
+  async function confirmDeleteClient() {
+    if (!deleteTargetClient) return;
+    await handleDeleteClient(deleteTargetClient);
+    closeDeleteConfirm();
   }
 
   async function handleManage(client) {
@@ -110,31 +290,17 @@ export default function ClientsPage() {
   }
 
   function closeModal() {
-    setModalOpen(false);
-    setCustomerId("");
-  }
-
-  function handleModalOverlayClick(event) {
-    if (event.target === event.currentTarget) closeModal();
+    closeClientModal();
   }
 
   function stopPropagation(event) {
     event.stopPropagation();
   }
 
+  const hasSelectedClient = Boolean(selectedClient);
+
   const topbarActions = (
-    <Show
-      when={(has) => has({ role: "org:admin" })}
-      fallback={<div className="topbar-hint">View Only</div>}
-    >
-      <button
-        type="button"
-        className="btn btn-primary"
-        onClick={() => setModalOpen(true)}
-      >
-        <i className="ti ti-plus" /> Add Client
-      </button>
-    </Show>
+    <div className="topbar-hint">Client records</div>
   );
 
   return (
@@ -155,9 +321,7 @@ export default function ClientsPage() {
             onClick={() => setActiveTab(tab.id)}
           >
             {tab.label}
-            <span className="tab-count">
-              {tab.id === "all" ? clients.length : tab.count}
-            </span>
+            <span className="tab-count">{tabCounts[tab.id]}</span>
           </button>
         ))}
       </div>
@@ -194,9 +358,14 @@ export default function ClientsPage() {
               <i className="ti ti-adjustments-horizontal" style={{ fontSize: 14 }} /> Filter
             </button>
             <div className="table-actions">
-              <button type="button" className="action-btn" title="Refresh" onClick={loadClients}>
-                <i className="ti ti-refresh" />
-              </button>
+              <Show when={(has) => has({ role: "org:admin" })}>
+                <button type="button" className="btn btn-ghost" onClick={refreshClients}>
+                  <i className="ti ti-refresh" /> Refresh
+                </button>
+                <button type="button" className="btn btn-primary" onClick={openCreateClientModal}>
+                  <i className="ti ti-plus" /> Add Client
+                </button>
+              </Show>
             </div>
           </div>
           <div className="table-scroll">
@@ -246,21 +415,30 @@ export default function ClientsPage() {
                             </div>
                           </div>
                         </td>
-                        <td><span className="badge badge-corp">Corporate</span></td>
+                        <td><span className={`badge ${getClientType(client) === "Corporate" ? "badge-corp" : "badge-ind"}`}>{getClientType(client)}</span></td>
                         <td style={{ color: "var(--color-text-secondary)" }}>Customer</td>
                         <td style={{ color: "var(--color-text-secondary)", fontSize: 12 }}>{client.email}</td>
                         <td className="amount-cell">{total != null ? formatCurrency(total) : "—"}</td>
-                        <td><span className="badge badge-active">Active</span></td>
+                        <td><span className={`badge ${getClientStatus(client, invoiceClientIds) === "Active" ? "badge-active" : "badge-inactive"}`}>{getClientStatus(client, invoiceClientIds)}</span></td>
                         <td>
                           <div className="action-dots">
-                            <button type="button" className="action-btn" title="Invoice History" onClick={stopPropagation}>
+                            <button type="button" className="action-btn" title="Invoice History" onClick={(event) => {
+                              stopPropagation(event);
+                              handleManage(client);
+                            }}>
                               <i className="ti ti-clock-history" />
                             </button>
-                            <button type="button" className="action-btn" title="Edit" onClick={stopPropagation}>
+                            <button type="button" className="action-btn" title="Edit" onClick={(event) => {
+                              stopPropagation(event);
+                              openEditClientModal(client);
+                            }}>
                               <i className="ti ti-edit" />
                             </button>
-                            <button type="button" className="action-btn" title="More" onClick={stopPropagation}>
-                              <i className="ti ti-dots-vertical" />
+                            <button type="button" className="action-btn" title="Delete" onClick={(event) => {
+                              stopPropagation(event);
+                              openDeleteConfirm(client);
+                            }}>
+                              <i className="ti ti-trash" />
                             </button>
                           </div>
                         </td>
@@ -357,7 +535,10 @@ export default function ClientsPage() {
               </div>
             </div>
             <div className="panel-actions">
-              <button type="button" className="panel-btn panel-btn-primary">
+              <button type="button" className="panel-btn" onClick={() => openDeleteConfirm(selectedClient)}>
+                <i className="ti ti-trash" /> Delete Client
+              </button>
+              <button type="button" className="panel-btn panel-btn-primary" onClick={() => openEditClientModal(selectedClient)}>
                 <i className="ti ti-edit" /> Edit Client
               </button>
             </div>
@@ -365,32 +546,123 @@ export default function ClientsPage() {
         )}
       </div>
 
-      <div className={`modal-overlay${modalOpen ? " open" : ""}`} onClick={handleModalOverlayClick}>
-        <div className="modal">
+      <div className={`modal-overlay${deleteConfirmOpen ? " open" : ""}`} onClick={(event) => {
+        if (event.target === event.currentTarget) closeDeleteConfirm();
+      }}>
+        <div className="modal modal-confirm">
           <div className="modal-header">
-            <h2>Add Client</h2>
-            <button type="button" className="panel-close" onClick={closeModal}>
+            <h2>Delete Client</h2>
+            <button type="button" className="panel-close" onClick={closeDeleteConfirm}>
               <i className="ti ti-x" style={{ fontSize: 15 }} />
             </button>
           </div>
-          <form onSubmit={handleAddClient}>
+          <div className="modal-body">
+            <div className="confirm-copy">
+              {deleteTargetClient
+                ? `Delete ${getDisplayName(deleteTargetClient)} from this organization? This cannot be undone.`
+                : "Delete this client from the organization? This cannot be undone."}
+            </div>
+          </div>
+          <div className="modal-footer">
+            <button type="button" className="btn btn-ghost" onClick={closeDeleteConfirm}>Cancel</button>
+            <button type="button" className="btn btn-danger" onClick={confirmDeleteClient}>
+              <i className="ti ti-trash" /> Delete Client
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className={`modal-overlay${clientModalOpen ? " open" : ""}`} onClick={handleClientOverlayClick}>
+        <div className="modal">
+          <div className="modal-header">
+            <h2>{clientFormMode === "edit" ? "Edit Client" : "Add Client"}</h2>
+            <button type="button" className="panel-close" onClick={closeClientModal}>
+              <i className="ti ti-x" style={{ fontSize: 15 }} />
+            </button>
+          </div>
+          <form onSubmit={handleSaveClient}>
             <div className="modal-body">
-              <div className="section-divider">Link Existing Customer</div>
+              <div className="section-divider">Client Details</div>
+              <div className="form-row">
+                <div className="form-group">
+                  <label htmlFor="first_name">First Name *</label>
+                  <input
+                    id="first_name"
+                    type="text"
+                    value={clientForm.first_name}
+                    onChange={(e) => updateClientField("first_name", e.target.value)}
+                  />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="last_name">Last Name *</label>
+                  <input
+                    id="last_name"
+                    type="text"
+                    value={clientForm.last_name}
+                    onChange={(e) => updateClientField("last_name", e.target.value)}
+                  />
+                </div>
+              </div>
               <div className="form-group">
-                <label htmlFor="customer_id">Customer ID *</label>
+                <label htmlFor="company_name">Company Name</label>
                 <input
-                  id="customer_id"
-                  type="number"
-                  placeholder="e.g. 102"
-                  value={customerId}
-                  onChange={(e) => setCustomerId(e.target.value)}
+                  id="company_name"
+                  type="text"
+                  value={clientForm.company_name}
+                  onChange={(e) => updateClientField("company_name", e.target.value)}
                 />
               </div>
+              <div className="form-row">
+                <div className="form-group">
+                  <label htmlFor="tin">TIN *</label>
+                  <input
+                    id="tin"
+                    type="text"
+                    value={clientForm.tin}
+                    onChange={(e) => updateClientField("tin", e.target.value)}
+                  />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="email">Email *</label>
+                  <input
+                    id="email"
+                    type="email"
+                    value={clientForm.email}
+                    onChange={(e) => updateClientField("email", e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="form-row">
+                <div className="form-group">
+                  <label htmlFor="phone">Phone *</label>
+                  <input
+                    id="phone"
+                    type="text"
+                    value={clientForm.phone}
+                    onChange={(e) => updateClientField("phone", e.target.value)}
+                  />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="address">Address *</label>
+                  <input
+                    id="address"
+                    type="text"
+                    value={clientForm.address}
+                    onChange={(e) => updateClientField("address", e.target.value)}
+                  />
+                </div>
+              </div>
+              {clientFormMode === "edit" && selectedClient && (
+                <div className="form-group">
+                  <label>Client ID</label>
+                  <input type="text" value={formatClientId(selectedClient.customer_id)} disabled />
+                </div>
+              )}
             </div>
             <div className="modal-footer">
-              <button type="button" className="btn btn-ghost" onClick={closeModal}>Cancel</button>
+              <button type="button" className="btn btn-ghost" onClick={closeClientModal}>Cancel</button>
               <button type="submit" className="btn btn-primary">
-                <i className="ti ti-check" /> Add Client
+                <i className="ti ti-check" /> {clientFormMode === "edit" ? "Save Changes" : "Create Client"}
               </button>
             </div>
           </form>

@@ -335,6 +335,16 @@ button {
   background: #f4f4f2;
 }
 
+.btn-danger {
+  color: #b42318;
+  border-color: #f2b8b5;
+  background: #fff5f5;
+}
+
+.btn-danger:hover {
+  background: #ffe9e8;
+}
+
 .btn i {
   font-size: 15px;
 }
@@ -1148,6 +1158,16 @@ tbody td {
 /* INVOICES PAGE */
 .modal-wide {
   width: 640px;
+}
+
+.modal-confirm {
+  width: 460px;
+}
+
+.confirm-copy {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
 }
 
 .modal-footer-split {

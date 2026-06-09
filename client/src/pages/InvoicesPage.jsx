@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Show, useAuth } from "@clerk/react";
+import { Show, useAuth } from "../auth";
 import { fetchClients, fetchAllInvoices, createInvoice, updateInvoice } from "../api";
 import AppShell from "../components/AppShell";
 import { REMINDER_TEMPLATE, SEED_INVOICES } from "../data/mockInvoices";
