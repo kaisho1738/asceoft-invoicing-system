@@ -27,9 +27,74 @@ export async function addClientById(token, customerId) {
   return handleResponse(response);
 }
 
+export async function createClient(token, clientData) {
+  const response = await fetch(`${API_BASE}/clients`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify(clientData)
+  });
+  return handleResponse(response);
+}
+
+export async function updateClient(token, customerId, clientData) {
+  const response = await fetch(`${API_BASE}/clients/${customerId}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify(clientData)
+  });
+  return handleResponse(response);
+}
+
+export async function deleteClient(token, customerId) {
+  const response = await fetch(`${API_BASE}/clients/${customerId}`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`
+    }
+  });
+  return handleResponse(response);
+}
+
 export async function fetchInvoices(token, customerId) {
   const response = await fetch(`${API_BASE}/clients/${customerId}/invoices`, {
     headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(response);
+}
+
+export async function fetchAllInvoices(token) {
+  const response = await fetch(`${API_BASE}/invoices`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(response);
+}
+
+export async function createInvoice(token, invoiceData) {
+  const response = await fetch(`${API_BASE}/invoices`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify(invoiceData)
+  });
+  return handleResponse(response);
+}
+
+export async function updateInvoice(token, invoiceId, invoiceData) {
+  const response = await fetch(`${API_BASE}/invoices/${invoiceId}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify(invoiceData)
   });
   return handleResponse(response);
 }
