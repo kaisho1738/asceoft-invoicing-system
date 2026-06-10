@@ -308,7 +308,7 @@ export default function ClientsPage() {
       breadcrumb="Clients"
       topbarActions={topbarActions}
       clientCount={clients.length}
-      invoiceCount={SEED_INVOICES.length}
+      invoiceCount={organizationInvoices.length}
       error={error}
       message={message}
     >
