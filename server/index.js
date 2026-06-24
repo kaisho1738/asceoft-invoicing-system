@@ -2,6 +2,8 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const { clerkMiddleware, getAuth: clerkGetAuth, requireAuth: clerkRequireAuth } = require('@clerk/express');
+const { verifyWebhook } = require('@clerk/express/webhooks');
+const { buildCompanySyncPayload, upsertCompanyToSupabase, createSupabaseClient } = require('./companySync');
 
 const hasClerkPublishableKey = Boolean(process.env.CLERK_PUBLISHABLE_KEY);
 const localAuth = {
@@ -27,8 +29,68 @@ const requireAuth = hasClerkPublishableKey
     };
 
 const app = express();
-app.use(cors({ origin: 'http://localhost:5173' }));
+app.use(cors({
+  origin: true,
+  credentials: true,
+}));
+app.options('*', cors());
 app.use(express.json());
+
+app.get('/', (req, res) => {
+  res.json({
+    message: 'Asceoft invoicing API is running',
+    status: 'ok',
+    endpoints: ['/api/clients', '/api/invoices', '/api/webhooks/clerk']
+  });
+});
+
+app.post('/api/webhooks/clerk', async (req, res) => {
+  if (!process.env.CLERK_WEBHOOK_SIGNING_SECRET) {
+    return res.status(200).json({ received: true, skipped: true, reason: 'missing-webhook-secret' });
+  }
+
+  try {
+    const evt = await verifyWebhook(req);
+    if (evt.type === 'organization.created' || evt.type === 'organization.updated') {
+      const supabaseClient = createSupabaseClient();
+      const organization = evt.data || {};
+      await upsertCompanyToSupabase(supabaseClient, organization);
+    }
+    return res.status(200).json({ received: true, eventType: evt.type });
+  } catch (error) {
+    console.error('Clerk webhook sync failed:', error);
+    return res.status(400).json({ message: error.message || 'Webhook verification failed' });
+  }
+});
+
+app.post('/api/organizations/sync', requireAuth(), async (req, res) => {
+  try {
+    const { orgId } = getAuth(req);
+    if (!orgId) {
+      return res.status(403).json({ message: 'Select an organization' });
+    }
+
+    const supabaseClient = createSupabaseClient();
+    if (!supabaseClient) {
+      return res.status(200).json({ synced: false, reason: 'supabase-not-configured' });
+    }
+
+    const payload = buildCompanySyncPayload(req.body, {
+      clerkOrgId: orgId,
+      companyName: req.body?.name || '',
+      slug: req.body?.slug || '',
+      createdBy: req.body?.createdBy || req.auth?.userId || '',
+      createdAt: req.body?.createdAt || null,
+      tin: req.body?.publicMetadata?.tin || '',
+    });
+
+    const synced = await upsertCompanyToSupabase(supabaseClient, req.body, payload);
+    return res.status(200).json({ synced: true, company: synced || payload });
+  } catch (error) {
+    console.error('Company sync failed:', error);
+    return res.status(500).json({ message: error.message || 'Company sync failed' });
+  }
+});
 
 if (hasClerkPublishableKey) {
   app.use(clerkMiddleware());

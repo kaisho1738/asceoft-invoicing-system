@@ -1,5 +1,118 @@
+import { useState } from "react";
+import { useOrganizationList } from "@clerk/react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { OrganizationSwitcher, UserButton } from "../auth";
+import { OrganizationSwitcher, UserButton, useAuth } from "../auth";
+
+function CreateCompanyPanel({ getToken, navigate }) {
+  const { createOrganization } = useOrganizationList();
+  const [companyName, setCompanyName] = useState("");
+  const [companyTin, setCompanyTin] = useState("");
+  const [createCompanyError, setCreateCompanyError] = useState("");
+  const [isCreatingCompany, setIsCreatingCompany] = useState(false);
+  const [isCreateCompanyOpen, setIsCreateCompanyOpen] = useState(false);
+
+  function slugify(value) {
+    return value
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "");
+  }
+
+  async function handleCreateCompany(event) {
+    event.preventDefault();
+    const trimmedName = companyName.trim();
+    const trimmedTin = companyTin.trim();
+
+    if (!trimmedName || !trimmedTin) {
+      setCreateCompanyError("Company name and TIN are required.");
+      return;
+    }
+
+    setIsCreatingCompany(true);
+    setCreateCompanyError("");
+
+    try {
+      const createdOrganization = await createOrganization({
+        name: trimmedName,
+        slug: slugify(trimmedName),
+        publicMetadata: { tin: trimmedTin },
+      });
+
+      const token = await getToken();
+      if (token) {
+        await fetch("http://localhost:4000/api/organizations/sync", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            ...createdOrganization,
+            createdBy: createdOrganization?.createdBy || undefined,
+            publicMetadata: { tin: trimmedTin },
+          }),
+        });
+      }
+
+      setCompanyName("");
+      setCompanyTin("");
+      setIsCreateCompanyOpen(false);
+      navigate("/");
+    } catch (error) {
+      setCreateCompanyError(error.message || "Unable to create company.");
+    } finally {
+      setIsCreatingCompany(false);
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className="btn btn-primary"
+        style={{ width: "100%", marginTop: 10 }}
+        onClick={() => setIsCreateCompanyOpen((value) => !value)}
+      >
+        {isCreateCompanyOpen ? "Close" : "Create Company"}
+      </button>
+      {isCreateCompanyOpen && (
+        <form onSubmit={handleCreateCompany} style={{ marginTop: 10 }}>
+          <div className="form-group" style={{ marginBottom: 8 }}>
+            <label htmlFor="companyName" style={{ display: "block", marginBottom: 4 }}>
+              Company Name
+            </label>
+            <input
+              id="companyName"
+              type="text"
+              value={companyName}
+              onChange={(event) => setCompanyName(event.target.value)}
+              placeholder="Acme Corp"
+              required
+            />
+          </div>
+          <div className="form-group" style={{ marginBottom: 8 }}>
+            <label htmlFor="companyTin" style={{ display: "block", marginBottom: 4 }}>
+              TIN
+            </label>
+            <input
+              id="companyTin"
+              type="text"
+              value={companyTin}
+              onChange={(event) => setCompanyTin(event.target.value)}
+              placeholder="123-456-789"
+              required
+            />
+          </div>
+          {createCompanyError && <p style={{ color: "#ff6b6b", fontSize: 12 }}>{createCompanyError}</p>}
+          <button type="submit" className="btn btn-primary" style={{ width: "100%" }} disabled={isCreatingCompany}>
+            {isCreatingCompany ? "Creating..." : "Save Company"}
+          </button>
+        </form>
+      )}
+    </>
+  );
+}
 
 export default function AppShell({
   breadcrumb,
@@ -12,8 +125,10 @@ export default function AppShell({
 }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { getToken } = useAuth();
   const isClients = location.pathname === "/";
   const isInvoices = location.pathname === "/invoices";
+  const hasClerkKey = Boolean(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY);
 
   return (
     <div className="app-root">
@@ -73,6 +188,7 @@ export default function AppShell({
               }}
             />
           </div>
+          {hasClerkKey && <CreateCompanyPanel getToken={getToken} navigate={navigate} />}
         </div>
       </aside>
 
