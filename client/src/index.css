@@ -1050,7 +1050,6 @@ tbody td {
   color: var(--color-text-tertiary);
 }
 
-/* CLIENT TYPE SELECTOR */
 .client-type-selector {
   display: flex;
   gap: 10px;
@@ -1089,7 +1088,6 @@ tbody td {
   font-size: 18px;
 }
 
-/* ADD CONTACT BUTTON */
 .btn-add-contact {
   display: inline-flex;
   align-items: center;
@@ -1116,7 +1114,6 @@ tbody td {
   font-size: 13px;
 }
 
-/* CONTACT PERSON CARD */
 .contact-person-card {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);

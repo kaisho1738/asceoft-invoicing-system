@@ -98,7 +98,7 @@ export default function ClientsPage() {
   }, []);
 
   const filteredClients = useMemo(() => {
-    const invoiceClientIds = new Set(organizationInvoices.map((invoice) => invoice.customer_id));
+    const invoiceClientIds = new Set(organizationInvoices.map((invoice) => invoice.client_id));
 
     let visibleClients = clients;
     if (activeTab !== "all") {
@@ -115,7 +115,7 @@ export default function ClientsPage() {
   }, [clients, organizationInvoices, searchQuery, activeTab]);
 
   const invoiceClientIds = useMemo(
-    () => new Set(organizationInvoices.map((invoice) => invoice.customer_id)),
+    () => new Set(organizationInvoices.map((invoice) => invoice.client_id)),
     [organizationInvoices],
   );
 
@@ -138,6 +138,12 @@ export default function ClientsPage() {
       ]);
       setClients(clientData);
       setOrganizationInvoices(invoiceData);
+      // Compute totals for all clients so "Total Billed" shows on page load
+      const totals = {};
+      invoiceData.forEach((inv) => {
+        totals[inv.client_id] = (totals[inv.client_id] || 0) + inv.total_amount;
+      });
+      setInvoiceTotals(totals);
       setError("");
     } catch (err) {
       setError(err.message);
