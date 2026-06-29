@@ -22,10 +22,23 @@ export const requireAuth = hasClerkPublishableKey
 
 export function appAuthMiddleware(req, res, next) {
     if (hasClerkPublishableKey) {
-        return clerkMiddleware()(req, res, next);
+        const mw = clerkMiddleware();
+        return mw(req, res, () => {
+            const auth = clerkGetAuth(req);
+            console.log(`[Auth] userId=${auth.userId}, orgId=${auth.orgId}`);
+            next();
+        });
     }
 
     console.warn('CLERK_PUBLISHABLE_KEY is missing. Running in local demo auth mode.');
     req.auth = localAuth;
+    console.log(`[Auth] userId=${req.auth.userId}, orgId=${req.auth.orgId}`);
+    next();
+}
+
+// Also expose userId/orgId on routes that call getAuth()
+export function logAuth(req, res, next) {
+    const auth = getAuth(req);
+    console.log(`[Auth Check] userId=${auth.userId}, orgId=${auth.orgId}`);
     next();
 }

@@ -15,11 +15,13 @@ export async function findAllByCompanyId(companyId) {
       client_id,
       client_type,
       display_name,
-      contactpersons!inner (
+      contactpersons (
+        contact_person_id,
         first_name,
         last_name,
         email,
-        phone_number
+        phone_number,
+        is_primary
       ),
       billinginformation (
         tin,
@@ -40,11 +42,14 @@ export async function findById(clientId) {
       client_id,
       client_type,
       display_name,
+      company_id,
       contactpersons (
+        contact_person_id,
         first_name,
         last_name,
         email,
-        phone_number
+        phone_number,
+        is_primary
       ),
       billinginformation (
         tin,
@@ -60,7 +65,66 @@ export async function findById(clientId) {
 }
 
 export async function create(clientData) {
-  //to be implemented
+  const { data, error } = await supabase
+    .from('client')
+    .insert(clientData)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+export async function createFull({ company_id, client_type, display_name, contact_persons, billing_info }) {
+  // Step 1: Create the client record
+  const { data: client, error: clientError } = await supabase
+    .from('client')
+    .insert({
+      company_id,
+      client_type,
+      display_name: display_name || null,
+    })
+    .select()
+    .single();
+
+  if (clientError) throw clientError;
+  const clientId = client.client_id;
+
+  // Step 2: Insert contact persons
+  if (contact_persons?.length) {
+    const contactsToInsert = contact_persons.map(cp => ({
+      client_id: clientId,
+      first_name: cp.first_name,
+      last_name: cp.last_name,
+      phone_number: cp.phone_number || null,
+      email: cp.email || null,
+      is_primary: cp.is_primary || false,
+    }));
+
+    const { error: contactError } = await supabase
+      .from('contactpersons')
+      .insert(contactsToInsert)
+      .select();
+
+    if (contactError) throw contactError;
+  }
+
+  // Step 3: Insert billing information
+  if (billing_info) {
+    const { error: billingError } = await supabase
+      .from('billinginformation')
+      .insert({
+        client_id: clientId,
+        tin: billing_info.tin || null,
+        billing_address: billing_info.billing_address || null,
+        email: billing_info.email || null,
+      });
+
+    if (billingError) throw billingError;
+  }
+
+  // Return the full client object
+  return findById(clientId);
 }
 
 export async function update(clientId, updates) {

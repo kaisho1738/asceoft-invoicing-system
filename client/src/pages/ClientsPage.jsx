@@ -12,19 +12,34 @@ import {
   matchesClientSearch,
 } from "../utils/formatters";
 
-function emptyClientForm() {
+function emptyContactPerson() {
   return {
+    id: crypto.randomUUID(),
     first_name: "",
     last_name: "",
-    company_name: "",
-    tin: "",
+    phone_number: "",
     email: "",
-    phone: "",
-    address: "",
+    is_primary: false,
+    minimized: false,
+  };
+}
+
+function emptyClientForm() {
+  return {
+    client_type: "",
+    display_name: "",
+    contact_persons: [emptyContactPerson()],
+    billing_info: {
+      tin: "",
+      billing_address: "",
+      email: "",
+    },
   };
 }
 
 function getClientType(client) {
+  if (client.client_type === "corporate") return "Corporate";
+  if (client.client_type === "individual") return "Individual";
   return client.company_name?.trim() ? "Corporate" : "Individual";
 }
 
@@ -165,13 +180,17 @@ export default function ClientsPage() {
     if (!client) return;
     setClientFormMode("edit");
     setClientForm({
-      first_name: client.first_name || "",
-      last_name: client.last_name || "",
-      company_name: client.company_name || "",
-      tin: client.tin || "",
-      email: client.email || "",
-      phone: client.phone || "",
-      address: client.address || "",
+      client_type: client.client_type || "",
+      display_name: client.display_name || "",
+      contact_persons: (client.contact_persons?.length
+        ? client.contact_persons
+        : [emptyContactPerson()]
+      ).map((cp) => ({ ...cp, minimized: false, id: cp.id || cp.contact_person_id || crypto.randomUUID() })),
+      billing_info: {
+        tin: client.tin || "",
+        billing_address: client.address || "",
+        email: client.email || "",
+      },
     });
     setSelectedClient(client);
     setError("");
@@ -200,26 +219,116 @@ export default function ClientsPage() {
   }
 
   function updateClientField(field, value) {
-    setClientForm((prev) => ({ ...prev, [field]: value }));
+    setClientForm((prev) => {
+      if (field === "client_type" && value === "individual") {
+        return {
+          ...prev,
+          client_type: value,
+          contact_persons: [emptyContactPerson()],
+        };
+      }
+      return { ...prev, [field]: value };
+    });
+  }
+
+  function addContactPerson() {
+    setClientForm((prev) => {
+      const updated = [...prev.contact_persons, emptyContactPerson()];
+      return {
+        ...prev,
+        contact_persons: updated.map((cp, i) =>
+          i < updated.length - 1 ? { ...cp, minimized: true } : cp
+        ),
+      };
+    });
+  }
+
+  function removeContactPerson(id) {
+    setClientForm((prev) => ({
+      ...prev,
+      contact_persons: prev.contact_persons.filter((cp) => cp.id !== id),
+    }));
+  }
+
+  function updateContactPerson(id, field, value) {
+    setClientForm((prev) => ({
+      ...prev,
+      contact_persons: prev.contact_persons.map((cp) =>
+        cp.id === id ? { ...cp, [field]: value } : cp
+      ),
+    }));
+  }
+
+  function toggleContactPersonMinimize(id) {
+    setClientForm((prev) => ({
+      ...prev,
+      contact_persons: prev.contact_persons.map((cp) =>
+        cp.id === id ? { ...cp, minimized: !cp.minimized } : cp
+      ),
+    }));
+  }
+
+  function updateBillingField(field, value) {
+    setClientForm((prev) => ({
+      ...prev,
+      billing_info: { ...prev.billing_info, [field]: value },
+    }));
   }
 
   async function handleSaveClient(event) {
     event.preventDefault();
 
-    const payload = {
-      first_name: clientForm.first_name.trim(),
-      last_name: clientForm.last_name.trim(),
-      company_name: clientForm.company_name.trim(),
-      tin: clientForm.tin.trim(),
-      email: clientForm.email.trim(),
-      phone: clientForm.phone.trim(),
-      address: clientForm.address.trim(),
-    };
+    const { client_type, display_name, contact_persons, billing_info } = clientForm;
 
-    if (!payload.first_name || !payload.last_name || !payload.tin || !payload.email || !payload.phone || !payload.address) {
-      setError("Fill in all required client fields");
+    if (!client_type) {
+      setError("Select a client type (Individual or Company)");
       return;
     }
+
+    const validContacts = contact_persons.filter(
+      (cp) => cp.first_name.trim() && cp.last_name.trim()
+    );
+
+    if (validContacts.length === 0) {
+      setError("Add at least one contact person with first and last name");
+      return;
+    }
+
+    if (!billing_info.tin.trim() || !billing_info.billing_address.trim()) {
+      setError("Fill in all billing fields (TIN, Address)");
+      return;
+    }
+    if (client_type === "corporate" && !billing_info.email.trim()) {
+      setError("Fill in all billing fields (TIN, Address, Email)");
+      return;
+    }
+
+    const hasPrimary = validContacts.some((cp) => cp.is_primary);
+    if (!hasPrimary) {
+      validContacts[0].is_primary = true;
+    }
+
+    const primaryContact = validContacts.find((cp) => cp.is_primary) || validContacts[0];
+
+    const payload = {
+      client_type,
+      display_name:
+        client_type === "corporate"
+          ? display_name.trim()
+          : `${primaryContact.first_name.trim()} ${primaryContact.last_name.trim()}`,
+      contact_persons: validContacts.map(({ id, minimized, ...cp }) => ({
+        ...cp,
+        first_name: cp.first_name.trim(),
+        last_name: cp.last_name.trim(),
+        phone_number: cp.phone_number.trim(),
+        email: cp.email.trim(),
+      })),
+      billing_info: {
+        tin: billing_info.tin.trim(),
+        billing_address: billing_info.billing_address.trim(),
+        email: client_type === "corporate" ? billing_info.email.trim() : (primaryContact.email.trim() || billing_info.email.trim()),
+      },
+    };
 
     try {
       const token = await getToken();
@@ -311,6 +420,8 @@ export default function ClientsPage() {
       invoiceCount={organizationInvoices.length}
       error={error}
       message={message}
+      setError={setError}
+      setMessage={setMessage}
     >
       <div className="tab-bar">
         {CUSTOMER_TABS.map((tab) => (
@@ -582,76 +693,163 @@ export default function ClientsPage() {
           </div>
           <form onSubmit={handleSaveClient}>
             <div className="modal-body">
-              <div className="section-divider">Client Details</div>
-              <div className="form-row">
+              <div className="section-divider">Client Type</div>
+              <div className="client-type-selector">
+                <button
+                  type="button"
+                  className={`type-option${clientForm.client_type === "individual" ? " active" : ""}`}
+                  onClick={() => updateClientField("client_type", "individual")}
+                >
+                  <i className="ti ti-user" />
+                  <span>Individual</span>
+                </button>
+                <button
+                  type="button"
+                  className={`type-option${clientForm.client_type === "corporate" ? " active" : ""}`}
+                  onClick={() => updateClientField("client_type", "corporate")}
+                >
+                  <i className="ti ti-building" />
+                  <span>Company</span>
+                </button>
+              </div>
+
+              {clientForm.client_type === "corporate" && (
                 <div className="form-group">
-                  <label htmlFor="first_name">First Name *</label>
+                  <label htmlFor="display_name">Company Name *</label>
                   <input
-                    id="first_name"
+                    id="display_name"
                     type="text"
-                    value={clientForm.first_name}
-                    onChange={(e) => updateClientField("first_name", e.target.value)}
+                    value={clientForm.display_name}
+                    onChange={(e) => updateClientField("display_name", e.target.value)}
+                    placeholder="Enter company name"
                   />
                 </div>
-                <div className="form-group">
-                  <label htmlFor="last_name">Last Name *</label>
-                  <input
-                    id="last_name"
-                    type="text"
-                    value={clientForm.last_name}
-                    onChange={(e) => updateClientField("last_name", e.target.value)}
-                  />
+              )}
+
+              {/* Contact Persons */}
+              <div className="section-divider">
+                Contact Persons
+                {clientForm.client_type === "corporate" && (
+                  <button type="button" className="btn-add-contact" onClick={addContactPerson} title="Add contact person">
+                    <i className="ti ti-plus" />
+                  </button>
+                )}
+              </div>
+
+              {clientForm.contact_persons.map((cp, index) => (
+                <div key={cp.id} className="contact-person-card">
+                  <div className="contact-person-header" onClick={() => toggleContactPersonMinimize(cp.id)}>
+                    <div className="contact-person-title">
+                      <i className="ti ti-user-circle" />
+                      <span>
+                        {cp.first_name || cp.last_name
+                          ? `${cp.first_name || "?"} ${cp.last_name || "?"}`
+                          : `Contact Person ${index + 1}`}
+                      </span>
+                      {cp.is_primary && <span className="primary-badge">Primary</span>}
+                    </div>
+                    <div className="contact-person-actions">
+                      {clientForm.contact_persons.length > 1 && clientForm.client_type === "corporate" && (
+                        <button
+                          type="button"
+                          className="cp-remove-btn"
+                          onClick={(e) => { e.stopPropagation(); removeContactPerson(cp.id); }}
+                          title="Remove contact"
+                        >
+                          <i className="ti ti-trash" />
+                        </button>
+                      )}
+                      <i className={`ti ti-chevron-${cp.minimized ? "down" : "up"}`} />
+                    </div>
+                  </div>
+
+                  {!cp.minimized && (
+                    <div className="contact-person-body">
+                      <div className="form-row">
+                        <div className="form-group">
+                          <label>First Name *</label>
+                          <input
+                            type="text"
+                            value={cp.first_name}
+                            onChange={(e) => updateContactPerson(cp.id, "first_name", e.target.value)}
+                            placeholder="First name"
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label>Last Name *</label>
+                          <input
+                            type="text"
+                            value={cp.last_name}
+                            onChange={(e) => updateContactPerson(cp.id, "last_name", e.target.value)}
+                            placeholder="Last name"
+                          />
+                        </div>
+                      </div>
+                      <div className="form-group">
+                        <label>Phone Number</label>
+                        <input
+                          type="text"
+                          value={cp.phone_number}
+                          onChange={(e) => updateContactPerson(cp.id, "phone_number", e.target.value)}
+                          placeholder="Phone number"
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label>Email</label>
+                        <input
+                          type="email"
+                          value={cp.email}
+                          onChange={(e) => updateContactPerson(cp.id, "email", e.target.value)}
+                          placeholder="Email address"
+                        />
+                      </div>
+                      <label className="primary-checkbox">
+                        <input
+                          type="checkbox"
+                          checked={cp.is_primary}
+                          onChange={(e) => updateContactPerson(cp.id, "is_primary", e.target.checked)}
+                        />
+                        <span>Primary contact person</span>
+                      </label>
+                    </div>
+                  )}
                 </div>
-              </div>
-              <div className="form-group">
-                <label htmlFor="company_name">Company Name</label>
-                <input
-                  id="company_name"
-                  type="text"
-                  value={clientForm.company_name}
-                  onChange={(e) => updateClientField("company_name", e.target.value)}
-                />
-              </div>
+              ))}
+
+              {/* Billing Information */}
+              <div className="section-divider">Billing Information</div>
               <div className="form-row">
                 <div className="form-group">
                   <label htmlFor="tin">TIN *</label>
                   <input
                     id="tin"
                     type="text"
-                    value={clientForm.tin}
-                    onChange={(e) => updateClientField("tin", e.target.value)}
+                    value={clientForm.billing_info.tin}
+                    onChange={(e) => updateBillingField("tin", e.target.value)}
                   />
                 </div>
-                <div className="form-group">
-                  <label htmlFor="email">Email *</label>
-                  <input
-                    id="email"
-                    type="email"
-                    value={clientForm.email}
-                    onChange={(e) => updateClientField("email", e.target.value)}
-                  />
-                </div>
+                {clientForm.client_type === "corporate" && (
+                  <div className="form-group">
+                    <label htmlFor="billing_email">Email *</label>
+                    <input
+                      id="billing_email"
+                      type="email"
+                      value={clientForm.billing_info.email}
+                      onChange={(e) => updateBillingField("email", e.target.value)}
+                    />
+                  </div>
+                )}
               </div>
-              <div className="form-row">
-                <div className="form-group">
-                  <label htmlFor="phone">Phone *</label>
-                  <input
-                    id="phone"
-                    type="text"
-                    value={clientForm.phone}
-                    onChange={(e) => updateClientField("phone", e.target.value)}
-                  />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="address">Address *</label>
-                  <input
-                    id="address"
-                    type="text"
-                    value={clientForm.address}
-                    onChange={(e) => updateClientField("address", e.target.value)}
-                  />
-                </div>
+              <div className="form-group">
+                <label htmlFor="billing_address">Address *</label>
+                <input
+                  id="billing_address"
+                  type="text"
+                  value={clientForm.billing_info.billing_address}
+                  onChange={(e) => updateBillingField("billing_address", e.target.value)}
+                />
               </div>
+
               {clientFormMode === "edit" && selectedClient && (
                 <div className="form-group">
                   <label>Client ID</label>

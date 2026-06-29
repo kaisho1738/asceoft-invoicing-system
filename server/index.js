@@ -23,7 +23,6 @@ Main Flow of the server:
 5. The service function formats the data, and returns it to the route file.
 */
 
-
 const port = 4000;
 app.listen(port, () => {
   console.log(`Client management server listening on http://localhost:${port}`);

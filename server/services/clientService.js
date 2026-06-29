@@ -7,20 +7,34 @@ Handles verfications/requirements before calling repository functions.
 Shapes data returned from repositories to match format expected by frontend.
 */
 
+function mapClient(client) {
+    const primaryContact = client.contactpersons?.find(cp => cp.is_primary) || client.contactpersons?.[0];
+    return {
+        customer_id: client.client_id,
+        client_type: client.client_type || '',
+        display_name: client.display_name || '',
+        first_name: primaryContact?.first_name || '',
+        last_name: primaryContact?.last_name || '',
+        company_name: client.client_type === 'corporate' ? client.display_name || '' : '',
+        email: client.billinginformation?.[0]?.email || primaryContact?.email || '',
+        phone: primaryContact?.phone_number || '',
+        address: client.billinginformation?.[0]?.billing_address || '',
+        tin: client.billinginformation?.[0]?.tin || '',
+        contact_persons: (client.contactpersons || []).map(cp => ({
+            id: cp.contact_person_id,
+            first_name: cp.first_name || '',
+            last_name: cp.last_name || '',
+            phone_number: cp.phone_number || '',
+            email: cp.email || '',
+            is_primary: cp.is_primary || false,
+        })),
+    };
+}
+
 export async function getClients(userId) {
     const companyId = await getUserCompanyId(userId);
     const clients = await clientRepo.findAllByCompanyId(companyId);
-
-    return clients.map(client => ({
-        customer_id: client.client_id,
-        first_name: client.contactpersons?.[0]?.first_name || '',
-        last_name: client.contactpersons?.[0]?.last_name || '',
-        company_name: client.client_type === 'corporate' ? client.display_name || '' : '',
-        email: client.billinginformation?.[0]?.email || client.contactpersons?.[0]?.email || '',
-        phone: client.contactpersons?.[0]?.phone_number || '',
-        address: client.billinginformation?.[0]?.billing_address || '',
-        tin: client.billinginformation?.[0]?.tin || '',
-    }));
+    return clients.map(mapClient);
 }
 
 export async function getClientById(userId, clientId) {
@@ -31,20 +45,21 @@ export async function getClientById(userId, clientId) {
         return null;
     }
 
-    return {
-        customer_id: client.client_id,
-        first_name: client.contactpersons?.[0]?.first_name || '',
-        last_name: client.contactpersons?.[0]?.last_name || '',
-        company_name: client.client_type === 'corporate' ? client.display_name || '' : '',
-        email: client.billinginformation?.[0]?.email || client.contactpersons?.[0]?.email || '',
-        phone: client.contactpersons?.[0]?.phone_number || '',
-        address: client.billinginformation?.[0]?.billing_address || '',
-        tin: client.billinginformation?.[0]?.tin || '',
-    };
+    return mapClient(client);
 }
 
 export async function createClient(userId, body) {
-    //to be implemented
+    const companyId = await getUserCompanyId(userId);
+    const { contact_persons, billing_info, ...clientData } = body;
+
+    const client = await clientRepo.createFull({
+        company_id: companyId,
+        ...clientData,
+        contact_persons,
+        billing_info,
+    });
+
+    return mapClient(client);
 }
 
 export async function updateClient(userId, clientId, body) {

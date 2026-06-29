@@ -47,7 +47,16 @@ router.get('/:customerId', requireAuth(), async (req, res) => {
 // POST /api/clients
 router.post('/', requireAuth(), async (req, res) => {
     try {
-        //to be implemented
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const client = await clientService.createClient(userId, req.body);
+        if (!client) {
+            return res.status(400).json({ message: 'Failed to create client' });
+        }
+        res.status(201).json(client);
     } catch (err) {
         console.error('POST /api/clients error:', err);
         res.status(err.statusCode || 500).json({ message: err.message });
