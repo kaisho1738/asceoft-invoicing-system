@@ -84,13 +84,13 @@ export default function InvoicesPage() {
     try {
       const token = await getToken();
       if (!token) throw new Error("Unable to load your Clerk session");
-      
+
       const clientData = await fetchClients(token);
       setClients(clientData);
 
       const invoiceData = await fetchAllInvoices(token);
       setInvoices(invoiceData);
-      
+
       setError("");
     } catch (err) {
       setError(err.message);
@@ -266,10 +266,10 @@ export default function InvoicesPage() {
 
   const reminderText = reminderInvoice
     ? REMINDER_TEMPLATE({
-        invoiceLabel: formatInvoiceId(reminderInvoice.invoice_id),
-        amountLabel: formatCurrency(reminderInvoice.total_amount),
-        due_date: reminderInvoice.due_date,
-      })
+      invoiceLabel: formatInvoiceId(reminderInvoice.invoice_id),
+      amountLabel: formatCurrency(reminderInvoice.total_amount),
+      due_date: reminderInvoice.due_date,
+    })
     : "";
 
   return (
@@ -280,6 +280,8 @@ export default function InvoicesPage() {
       invoiceCount={invoices.length}
       error={error}
       message={message}
+      setError={setError}
+      setMessage={setMessage}
     >
       <div className="content">
         <div className="stats-row">

@@ -2,13 +2,13 @@
   "name": "client-management-server",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
-    "start": "node --env-file-if-exists=.env index.js",
-    "test": "node --test tests/*.test.js"
+    "start": "node --env-file-if-exists=.env.local index.js"
   },
   "dependencies": {
     "@clerk/express": "^2.1.23",
-    "@supabase/supabase-js": "^2.0.0",
+    "@supabase/supabase-js": "^2.108.2",
     "cors": "^2.8.5",
     "dotenv": "^17.4.2",
     "express": "^4.18.2"
