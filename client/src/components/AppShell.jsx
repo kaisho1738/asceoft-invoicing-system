@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { OrganizationSwitcher, UserButton } from "../auth";
 
@@ -9,7 +10,19 @@ export default function AppShell({
   invoiceCount = 0,
   error,
   message,
+  setError,
+  setMessage,
 }) {
+  useEffect(() => {
+    if (error || message) {
+      const timer = setTimeout(() => {
+        setError?.("");
+        setMessage?.("");
+      }, 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [error, message, setError, setMessage]);
+
   const navigate = useNavigate();
   const location = useLocation();
   const isClients = location.pathname === "/";
