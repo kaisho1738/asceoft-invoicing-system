@@ -66,7 +66,15 @@ router.post('/', requireAuth(), async (req, res) => {
 // PUT /api/clients/:customerId
 router.put('/:customerId', requireAuth(), async (req, res) => {
     try {
-        //to be implemented
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        //extract customer id from URL
+        const customerId = Number(req.params.customerId);
+        const updatedClient = await clientService.updateClient(userId, customerId, req.body);
+        res.json(updatedClient);
     } catch (err) {
         console.error('PUT /api/clients/:customerId error:', err);
         res.status(err.statusCode || 500).json({ message: err.message });
@@ -76,7 +84,14 @@ router.put('/:customerId', requireAuth(), async (req, res) => {
 // DELETE /api/clients/:customerId
 router.delete('/:customerId', requireAuth(), async (req, res) => {
     try {
-        //to be implemented
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const customerId = Number(req.params.customerId);
+        const toDelete = await clientService.deleteClient(userId, customerId);
+        res.json(toDelete);
     } catch (err) {
         console.error('DELETE /api/clients/:customerId error:', err);
         res.status(err.statusCode || 500).json({ message: err.message });

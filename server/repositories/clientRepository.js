@@ -127,10 +127,68 @@ export async function createFull({ company_id, client_type, display_name, contac
   return findById(clientId);
 }
 
-export async function update(clientId, updates) {
-  //to be implemented
+export async function update(clientId, {
+  client_type, display_name, contact_persons, billing_info }) {
+
+  //handling updates on basic information
+  const { error: clientError } = await supabase
+    .from('client')
+    .update({
+      client_type, display_name: display_name || null,
+    })
+    .eq('client_id', clientId);
+
+  if (clientError) throw clientError;
+
+  //handling updates on contact person(s)
+  if (contact_persons !== undefined) {
+    const { error: deletedContactsError } = await supabase
+      .from('contactpersons').delete().eq('client_id', clientId);
+
+    if (deletedContactsError) throw deletedContactsError;
+
+    if (contact_persons.length > 0) {
+      const contactsToInsert = contact_persons.map(cp => ({
+        client_id: clientId,
+        first_name: cp.first_name,
+        last_name: cp.last_name,
+        phone_number: cp.phone_number || null,
+        email: cp.email || null,
+        is_primary: cp.is_primary || false
+      }));
+      const { error: insertContactError } = await supabase
+        .from('contactpersons').insert(contactsToInsert);
+
+      if (insertContactError) throw insertContactError;
+    }
+  }
+
+  //hadling updates on billing information
+  if (billing_info !== undefined) {
+    const { error: deleteBillingError } = await supabase
+      .from('billinginformation').delete().eq('client_id', clientId);
+
+    if (deleteBillingError) throw deleteBillingError;
+    const { error: billingError } = await supabase
+      .from('billinginformation')
+      .insert({
+        client_id: clientId,
+        tin: billing_info.tin || null,
+        billing_address: billing_info.billing_address || null,
+        email: billing_info.email || null,
+      });
+    if (billingError) throw billingError;
+  }
+
+  return findById(clientId);
 }
 
 export async function remove(clientId) {
-  //to be implemented
+  const { error } = await supabase
+    .from('client')
+    .delete()
+    .eq('client_id', clientId)
+
+  if (error) throw error
+  return { client_id: clientId }
 }

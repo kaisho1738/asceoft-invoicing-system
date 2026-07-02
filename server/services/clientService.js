@@ -63,11 +63,32 @@ export async function createClient(userId, body) {
 }
 
 export async function updateClient(userId, clientId, body) {
-    //to be implemented
+    const client = await getClientById(userId, clientId);
+
+    if (!client) {
+        throw Object.assign(new Error('Client not found'), { statusCode: 404 })
+    }
+
+    const { contact_persons, billing_info, ...clientData } = body;
+
+    const updatedClient = await
+        clientRepo.update(clientId, {
+            ...clientData, contact_persons, billing_info,
+        });
+
+    return mapClient(updatedClient);
 }
 
 export async function deleteClient(userId, clientId) {
-    //to be implemented
+    const client = await getClientById(userId, clientId);
+
+    if (!client) {
+        throw Object.assign(new Error('Client not found'), { statusCode: 404 });
+    }
+
+    await clientRepo.remove(clientId);
+
+    return { client_id: clientId };
 }
 
 async function getUserCompanyId(userId) {
