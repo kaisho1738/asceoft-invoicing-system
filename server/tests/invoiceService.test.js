@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { normalizeInvoicePayload } from '../services/invoiceService.js';
+
+test('normalizeInvoicePayload maps frontend invoice data into database fields', () => {
+  const payload = normalizeInvoicePayload(
+    {
+      customer_id: 42,
+      invoice_date: '2026-07-01',
+      due_date: '2026-07-31',
+      total_amount: 125.5,
+      status: 'Pending',
+      items: [
+        { description: 'Design', quantity: 2, unit_price: 50, subtotal: 100 },
+        { description: 'Hosting', quantity: 1, unit_price: 25.5, subtotal: 25.5 },
+      ],
+    },
+    { companyId: 7, userId: 19, internalUserId: 19 },
+  );
+
+  assert.equal(payload.client_id, 42);
+  assert.equal(payload.company_id, 7);
+  assert.equal(payload.created_by, 19);
+  assert.equal(payload.updated_by, 19);
+  assert.equal(payload.status, 'partial');
+  assert.deepEqual(payload.items, [
+    { description: 'Design', quantity: 2, unit_price: 50, subtotal: 100 },
+    { description: 'Hosting', quantity: 1, unit_price: 25.5, subtotal: 25.5 },
+  ]);
+});

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Show, useAuth } from "../auth";
-import { fetchClients, fetchAllInvoices, createInvoice, updateInvoice } from "../api";
+import { fetchClients, fetchAllInvoices, createInvoice, updateInvoice, deleteInvoice } from "../api";
 import AppShell from "../components/AppShell";
 import { REMINDER_TEMPLATE, SEED_INVOICES } from "../data/mockInvoices";
 import {
@@ -43,6 +43,7 @@ export default function InvoicesPage() {
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [editingInvoiceId, setEditingInvoiceId] = useState(null);
   const [invoiceStatus, setInvoiceStatus] = useState("Pending");
+  const refreshMessageTimer = useRef(null);
 
   useEffect(() => {
     if (!isSignedIn || !orgId) {
@@ -52,6 +53,14 @@ export default function InvoicesPage() {
     }
     loadData();
   }, [isSignedIn, orgId]);
+
+  useEffect(() => {
+    return () => {
+      if (refreshMessageTimer.current) {
+        window.clearTimeout(refreshMessageTimer.current);
+      }
+    };
+  }, []);
 
   const filteredInvoices = useMemo(() => {
     if (!searchQuery.trim()) return invoices;
@@ -85,10 +94,11 @@ export default function InvoicesPage() {
       const token = await getToken();
       if (!token) throw new Error("Unable to load your Clerk session");
 
-      const clientData = await fetchClients(token);
+      const [clientData, invoiceData] = await Promise.all([
+        fetchClients(token),
+        fetchAllInvoices(token),
+      ]);
       setClients(clientData);
-
-      const invoiceData = await fetchAllInvoices(token);
       setInvoices(invoiceData);
 
       setError("");
@@ -96,6 +106,30 @@ export default function InvoicesPage() {
       setError(err.message);
     }
   }
+
+  async function refreshInvoices() {
+    await loadData();
+    setMessage("Invoice records refreshed");
+  }
+
+  useEffect(() => {
+    if (message !== "Invoice records refreshed") return undefined;
+
+    if (refreshMessageTimer.current) {
+      window.clearTimeout(refreshMessageTimer.current);
+    }
+
+    refreshMessageTimer.current = window.setTimeout(() => {
+      setMessage("");
+      refreshMessageTimer.current = null;
+    }, 3000);
+
+    return () => {
+      if (refreshMessageTimer.current) {
+        window.clearTimeout(refreshMessageTimer.current);
+      }
+    };
+  }, [message]);
 
   function resetCreateForm() {
     setSelectedClientId("");
@@ -145,6 +179,25 @@ export default function InvoicesPage() {
     setLineItems((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== index)));
   }
 
+  function validateInvoiceDates() {
+    if (!invoiceDate || !dueDate) {
+      setError("Invoice date and due date are required");
+      return false;
+    }
+
+    if (dueDate < invoiceDate) {
+      setError("Due date cannot be earlier than the invoice date");
+      return false;
+    }
+
+    return true;
+  }
+
+  function getEffectiveInvoiceStatus(baseStatus) {
+    if (baseStatus === "Paid") return "Paid";
+    return dueDate && dueDate < todayISO() ? "Overdue" : baseStatus;
+  }
+
   async function handleCreateInvoice(event) {
     event.preventDefault();
     const client = clients.find((c) => String(c.customer_id) === selectedClientId);
@@ -152,6 +205,8 @@ export default function InvoicesPage() {
       setError("Select a client");
       return;
     }
+
+    if (!validateInvoiceDates()) return;
 
     const validItems = lineItems
       .map((item) => ({
@@ -178,7 +233,7 @@ export default function InvoicesPage() {
         invoice_date: invoiceDate,
         due_date: dueDate,
         total_amount: total,
-        status: editingInvoiceId ? invoiceStatus : "Pending",
+        status: editingInvoiceId ? getEffectiveInvoiceStatus(invoiceStatus) : getEffectiveInvoiceStatus("Pending"),
         items: validItems
       };
 
@@ -233,19 +288,19 @@ export default function InvoicesPage() {
     setDetailsModalOpen(false);
   }
 
-  function handleEditClick() {
-    if (!selectedInvoice) return;
+  function openEditModal(invoice) {
+    if (!invoice) return;
 
-    setSelectedClientId(String(selectedInvoice.customer_id));
-    setInvoiceDate(selectedInvoice.invoice_date);
-    setDueDate(selectedInvoice.due_date);
-    setInvoiceStatus(selectedInvoice.status);
-    setEditingInvoiceId(selectedInvoice.invoice_id);
+    setSelectedClientId(String(invoice.customer_id ?? invoice.client_id ?? ""));
+    setInvoiceDate(invoice.invoice_date);
+    setDueDate(invoice.due_date);
+    setInvoiceStatus(invoice.status);
+    setEditingInvoiceId(invoice.invoice_id);
 
-    const itemsCopy = selectedInvoice.items.map(item => ({
-      description: item.description,
+    const itemsCopy = (invoice.items || []).map((item) => ({
+      description: item.description || "",
       quantity: item.quantity,
-      unit_price: item.unit_price
+      unit_price: item.unit_price,
     }));
     setLineItems(itemsCopy.length > 0 ? itemsCopy : [emptyLineItem()]);
 
@@ -253,15 +308,32 @@ export default function InvoicesPage() {
     setModalOpen(true);
   }
 
+  function handleEditClick() {
+    openEditModal(selectedInvoice);
+  }
+
+  async function handleDeleteInvoice(invoice) {
+    if (!invoice) return;
+    if (!window.confirm(`Delete ${formatInvoiceId(invoice.invoice_id)}?`)) return;
+
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Unable to load Clerk token");
+
+      await deleteInvoice(token, invoice.invoice_id);
+      setInvoices((prev) => prev.filter((entry) => entry.invoice_id !== invoice.invoice_id));
+      if (selectedInvoice?.invoice_id === invoice.invoice_id) {
+        closeDetailsModal();
+      }
+      setMessage("Invoice deleted successfully");
+      setError("");
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   const topbarActions = (
-    <Show
-      when={(has) => has({ role: "org:admin" })}
-      fallback={<div className="topbar-hint">View Only</div>}
-    >
-      <button type="button" className="btn btn-primary" onClick={openCreateModal}>
-        <i className="ti ti-plus" /> Create Invoice
-      </button>
-    </Show>
+    <div className="topbar-hint">Invoice records</div>
   );
 
   const reminderText = reminderInvoice
@@ -314,6 +386,16 @@ export default function InvoicesPage() {
             <button type="button" className="filter-btn">
               <i className="ti ti-adjustments-horizontal" style={{ fontSize: 14 }} /> Filter
             </button>
+            <div className="table-actions">
+              <Show when={(has) => has({ role: "org:admin" })}>
+                <button type="button" className="btn btn-ghost" onClick={refreshInvoices}>
+                  <i className="ti ti-refresh" /> Refresh
+                </button>
+                <button type="button" className="btn btn-primary" onClick={openCreateModal}>
+                  <i className="ti ti-plus" /> Create Invoice
+                </button>
+              </Show>
+            </div>
           </div>
           <div className="table-scroll">
             <table>
@@ -356,6 +438,28 @@ export default function InvoicesPage() {
                       <td>
                         <Show when={(has) => has({ role: "org:admin" })}>
                           <div className="action-dots">
+                            <button
+                              type="button"
+                              className="action-btn"
+                              title="Edit Invoice"
+                              onClick={(e) => {
+                                stopPropagation(e);
+                                openEditModal(invoice);
+                              }}
+                            >
+                              <i className="ti ti-edit" />
+                            </button>
+                            <button
+                              type="button"
+                              className="action-btn"
+                              title="Delete Invoice"
+                              onClick={(e) => {
+                                stopPropagation(e);
+                                handleDeleteInvoice(invoice);
+                              }}
+                            >
+                              <i className="ti ti-trash" />
+                            </button>
                             <button
                               type="button"
                               className="action-btn"

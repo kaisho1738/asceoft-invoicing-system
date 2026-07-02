@@ -98,3 +98,13 @@ export async function updateInvoice(token, invoiceId, invoiceData) {
   });
   return handleResponse(response);
 }
+
+export async function deleteInvoice(token, invoiceId) {
+  const response = await fetch(`${API_BASE}/invoices/${invoiceId}`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`
+    }
+  });
+  return handleResponse(response);
+}
