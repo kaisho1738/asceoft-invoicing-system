@@ -15,6 +15,10 @@ export async function findAllByCompanyId(companyId) {
       client_id,
       client_type,
       display_name,
+      document_status,
+      clientdocument (
+        document_id
+      ),
       contactpersons (
         contact_person_id,
         first_name,
@@ -42,7 +46,11 @@ export async function findById(clientId) {
       client_id,
       client_type,
       display_name,
+      document_status,
       company_id,
+      clientdocument (
+        document_id
+      ),
       contactpersons (
         contact_person_id,
         first_name,
@@ -180,6 +188,16 @@ export async function update(clientId, {
     if (billingError) throw billingError;
   }
 
+  return findById(clientId);
+}
+
+export async function updateDocumentStatus(clientId, documentStatus) {
+  const { error } = await supabase
+    .from('client')
+    .update({ document_status: documentStatus })
+    .eq('client_id', clientId);
+
+  if (error) throw error;
   return findById(clientId);
 }
 

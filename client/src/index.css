@@ -644,6 +644,11 @@ tbody td {
   color: #854f0b;
 }
 
+.badge-rejected {
+  background: #fae4e2;
+  color: #9d241a;
+}
+
 .badge-inactive {
   background: #f1efe8;
   color: #5f5e5a;
@@ -903,6 +908,31 @@ tbody td {
 
 .panel-btn-primary:hover {
   opacity: 0.85;
+}
+
+.status-control-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.status-choice {
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.status-choice:hover,
+.status-choice.active {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  background: #e6f1fb;
 }
 
 .invoice-panel-table {

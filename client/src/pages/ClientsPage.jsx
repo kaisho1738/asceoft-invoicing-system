@@ -1,8 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Show, useAuth } from "../auth";
-import { fetchClients, fetchAllInvoices, createClient, updateClient, deleteClient, fetchInvoices } from "../api";
+import {
+  fetchClients,
+  fetchAllInvoices,
+  createClient,
+  updateClient,
+  deleteClient,
+  fetchInvoices,
+  fetchClientDocuments,
+  uploadClientDocument,
+  deleteClientDocument,
+  updateClientDocumentStatus,
+} from "../api";
 import AppShell from "../components/AppShell";
-import { SEED_INVOICES } from "../data/mockInvoices";
 import {
   formatClientId,
   formatCurrency,
@@ -47,6 +57,33 @@ function getClientStatus(client, invoiceClientIds) {
   return invoiceClientIds.has(client.customer_id) ? "Active" : "Inactive";
 }
 
+const DOCUMENT_STATUS_LABELS = {
+  not_verified: "Not verified",
+  verified: "Verified",
+  pending: "Pending",
+  rejected: "Rejected",
+};
+
+function getDocumentVerificationStatus(client, loadedDocuments) {
+  const documentCount = loadedDocuments ? loadedDocuments.length : Number(client.document_count || 0);
+  if (documentCount === 0) return "not_verified";
+  if (client.verification_status) return client.verification_status;
+  if (client.document_status === "approved") return "verified";
+  if (client.document_status === "rejected") return "rejected";
+  return "pending";
+}
+
+function getDocumentStatusLabel(status) {
+  return DOCUMENT_STATUS_LABELS[status] || DOCUMENT_STATUS_LABELS.pending;
+}
+
+function getDocumentStatusBadgeClass(status) {
+  if (status === "verified") return "badge-active";
+  if (status === "rejected") return "badge-rejected";
+  if (status === "not_verified") return "badge-inactive";
+  return "badge-pending";
+}
+
 const CUSTOMER_TABS = [
   { id: "all", label: "All Clients" },
   { id: "Corporate", label: "Corporate" },
@@ -72,6 +109,11 @@ export default function ClientsPage() {
   const [activeTab, setActiveTab] = useState("all");
   const [invoiceTotals, setInvoiceTotals] = useState({});
   const refreshMessageTimer = useRef(null);
+  const [documents, setDocuments] = useState([]);
+  const [docUploadOpen, setDocUploadOpen] = useState(false);
+  const [docType, setDocType] = useState("");
+  const [docFile, setDocFile] = useState(null);
+  const [docUploading, setDocUploading] = useState(false);
 
   useEffect(() => {
     if (!isSignedIn || !orgId) {
@@ -182,7 +224,7 @@ export default function ClientsPage() {
     setClientModalOpen(true);
   }
 
-  function openEditClientModal(client) {
+  async function openEditClientModal(client) {
     if (!client) return;
     setClientFormMode("edit");
     setClientForm({
@@ -199,14 +241,28 @@ export default function ClientsPage() {
       },
     });
     setSelectedClient(client);
+    setDocuments([]);
+    setDocUploadOpen(false);
     setError("");
     setMessage("");
     setClientModalOpen(true);
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Unable to load your Clerk session");
+      const docData = await fetchClientDocuments(token, client.customer_id);
+      setDocuments(docData);
+    } catch (err) {
+      setError(err.message);
+      setDocuments([]);
+    }
   }
 
   function closeClientModal() {
     setClientModalOpen(false);
     setClientForm(emptyClientForm());
+    setDocUploadOpen(false);
+    setDocFile(null);
+    setDocType("");
   }
 
   function openDeleteConfirm(client) {
@@ -384,17 +440,141 @@ export default function ClientsPage() {
   async function handleManage(client) {
     setSelectedClient(client);
     setDetailPanelOpen(true);
+    setDocuments([]); //reset on client switch
+    setDocUploadOpen(false);
     try {
       const token = await getToken();
       if (!token) throw new Error("Unable to load your Clerk session");
-      const invoiceData = await fetchInvoices(token, client.customer_id);
+
+      const [invoiceData, docData] = await Promise.all([fetchInvoices(token, client.customer_id),
+      fetchClientDocuments(token, client.customer_id)
+      ]);
+
       setInvoices(invoiceData);
+      setDocuments(docData);
+
       const total = invoiceData.reduce((sum, inv) => sum + inv.total_amount, 0);
       setInvoiceTotals((prev) => ({ ...prev, [client.customer_id]: total }));
       setError("");
     } catch (err) {
       setError(err.message);
       setInvoices([]);
+      setDocuments([]);
+    }
+  }
+
+  async function handleUploadDocument(event) {
+    event?.preventDefault();
+    if (!docFile || !selectedClient) return;
+
+    const formData = new FormData();
+    formData.append("file", docFile);
+    formData.append("document_type", docType || "Other");
+
+    try {
+      setDocUploading(true);
+      const token = await getToken();
+      if (!token) throw new Error("Unable to load your Clerk session");
+
+      const newDoc = await uploadClientDocument(token, selectedClient.customer_id, formData);
+      const nextDocumentCount = documents.length + 1;
+      setDocuments((prev) => [newDoc, ...prev]);
+      setSelectedClient((prev) => prev
+        ? {
+          ...prev,
+          document_count: nextDocumentCount,
+          verification_status:
+            prev.document_status === "approved"
+              ? "verified"
+              : prev.document_status === "rejected"
+                ? "rejected"
+                : "pending",
+        }
+        : prev);
+      setClients((prev) => prev.map((client) => client.customer_id === selectedClient.customer_id
+        ? {
+          ...client,
+          document_count: nextDocumentCount,
+          verification_status:
+            client.document_status === "approved"
+              ? "verified"
+              : client.document_status === "rejected"
+                ? "rejected"
+                : "pending",
+        }
+        : client));
+      setDocUploadOpen(false);
+      setDocFile(null);
+      setDocType("");
+      setMessage("Document uploaded successfully");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDocUploading(false);
+    }
+  }
+
+  async function handleDeleteDocument(documentId) {
+    if (!selectedClient) return;
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Unable to load your Clerk session");
+      await deleteClientDocument(token, selectedClient.customer_id, documentId);
+      const nextDocuments = documents.filter((d) => d.document_id !== documentId);
+      const nextDocumentCount = nextDocuments.length;
+      setDocuments(nextDocuments);
+      setSelectedClient((prev) => prev
+        ? {
+          ...prev,
+          document_count: nextDocumentCount,
+          verification_status: nextDocumentCount === 0
+            ? "not_verified"
+            : getDocumentVerificationStatus({ ...prev, document_count: nextDocumentCount }),
+        }
+        : prev);
+      setClients((prev) => prev.map((client) => client.customer_id === selectedClient.customer_id
+        ? {
+          ...client,
+          document_count: nextDocumentCount,
+          verification_status: nextDocumentCount === 0
+            ? "not_verified"
+            : getDocumentVerificationStatus({ ...client, document_count: nextDocumentCount }),
+        }
+        : client));
+      setMessage("Document removed");
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function handleUpdateDocumentStatus(documentStatus) {
+    if (!selectedClient) return;
+    if (documents.length === 0) {
+      setError("Verification Failed: No documents found.");
+      setMessage("");
+      return;
+    }
+
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Unable to load your Clerk session");
+      const updatedClient = await updateClientDocumentStatus(token, selectedClient.customer_id, documentStatus);
+      const adjustedClient = {
+        ...updatedClient,
+        document_count: documents.length,
+        verification_status: documents.length === 0
+          ? "not_verified"
+          : getDocumentVerificationStatus({ ...updatedClient, document_count: documents.length }),
+      };
+      setSelectedClient(adjustedClient);
+      setClients((prev) => prev.map((client) => (
+        client.customer_id === adjustedClient.customer_id ? adjustedClient : client
+      )));
+      setMessage(`Client status set to ${getDocumentStatusLabel(adjustedClient.verification_status)}`);
+      setError("");
+    } catch (err) {
+      setError(err.message);
+      setMessage("");
     }
   }
 
@@ -402,6 +582,10 @@ export default function ClientsPage() {
     setDetailPanelOpen(false);
     setSelectedClient(null);
     setInvoices([]);
+    setDocuments([]);
+    setDocUploadOpen(false);
+    setDocFile(null);
+    setDocType("");
   }
 
   function closeModal() {
@@ -494,7 +678,7 @@ export default function ClientsPage() {
                   </th>
                   <th>Client</th>
                   <th>Type</th>
-                  <th>Role</th>
+                  <th>Status</th>
                   <th>Contact</th>
                   <th>Total Billed</th>
                   <th>Status</th>
@@ -512,6 +696,7 @@ export default function ClientsPage() {
                   filteredClients.map((client) => {
                     const isSelected = selectedClient?.customer_id === client.customer_id;
                     const total = invoiceTotals[client.customer_id];
+                    const documentStatus = getDocumentVerificationStatus(client);
                     return (
                       <tr
                         key={client.customer_id}
@@ -533,7 +718,7 @@ export default function ClientsPage() {
                           </div>
                         </td>
                         <td><span className={`badge ${getClientType(client) === "Corporate" ? "badge-corp" : "badge-ind"}`}>{getClientType(client)}</span></td>
-                        <td style={{ color: "var(--color-text-secondary)" }}>Customer</td>
+                        <td><span className={`badge ${getDocumentStatusBadgeClass(documentStatus)}`}>{getDocumentStatusLabel(documentStatus)}</span></td>
                         <td style={{ color: "var(--color-text-secondary)", fontSize: 12 }}>{client.email}</td>
                         <td className="amount-cell">{total != null ? formatCurrency(total) : "—"}</td>
                         <td><span className={`badge ${getClientStatus(client, invoiceClientIds) === "Active" ? "badge-active" : "badge-inactive"}`}>{getClientStatus(client, invoiceClientIds)}</span></td>
@@ -597,6 +782,28 @@ export default function ClientsPage() {
               <div className="panel-name">{getDisplayName(selectedClient)}</div>
               <div className="panel-type">{formatClientId(selectedClient.customer_id)}</div>
               <div className="panel-section">
+                <div className="panel-section-label">Document Status</div>
+                <div className="status-control-row">
+                  {["pending", "approved", "rejected"].map((status) => {
+                    const verificationStatus = getDocumentVerificationStatus(selectedClient, documents);
+                    const buttonStatus = status === "approved" ? "verified" : status;
+                    return (
+                      <button
+                        key={status}
+                        type="button"
+                        className={`status-choice${verificationStatus === buttonStatus ? " active" : ""}`}
+                        onClick={() => handleUpdateDocumentStatus(status)}
+                      >
+                        {getDocumentStatusLabel(buttonStatus)}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className={`badge ${getDocumentStatusBadgeClass(getDocumentVerificationStatus(selectedClient, documents))}`}>
+                  {getDocumentStatusLabel(getDocumentVerificationStatus(selectedClient, documents))}
+                </div>
+              </div>
+              <div className="panel-section">
                 <div className="panel-section-label">Contact</div>
                 <div className="panel-row">
                   <i className="ti ti-mail" />
@@ -645,6 +852,102 @@ export default function ClientsPage() {
                         <span>{formatCurrency(inv.total_amount)}</span>
                         <span>{inv.invoice_date}</span>
                         <span>{inv.status}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="panel-section">
+                <div className="panel-section-label" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  Documents
+                  <button
+                    type="button"
+                    className="btn-add-contact"
+                    onClick={() => { setDocUploadOpen((v) => !v); setDocFile(null); setDocType(""); }}
+                    title="Upload document"
+                  >
+                    <i className="ti ti-upload" />
+                  </button>
+                </div>
+
+                {docUploadOpen && (
+                  <form onSubmit={handleUploadDocument} style={{ marginBottom: 10 }}>
+                    <div className="form-group" style={{ marginBottom: 6 }}>
+                      <input
+                        type="text"
+                        placeholder="Document type (e.g. BIR Form, Contract)"
+                        value={docType}
+                        onChange={(e) => setDocType(e.target.value)}
+                        style={{ width: "100%", fontSize: 12 }}
+                      />
+                    </div>
+                    <div className="form-group" style={{ marginBottom: 6 }}>
+                      <input
+                        type="file"
+                        onChange={(e) => setDocFile(e.target.files[0] || null)}
+                        style={{ fontSize: 12 }}
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="btn btn-primary"
+                      disabled={!docFile || docUploading}
+                      style={{ fontSize: 12, padding: "4px 12px" }}
+                    >
+                      {docUploading ? "Uploading..." : "Upload"}
+                    </button>
+                  </form>
+                )}
+
+                {documents.length === 0 ? (
+                  <div className="invoice-panel-empty">No documents uploaded yet.</div>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    {documents.map((doc) => (
+                      <div
+                        key={doc.document_id}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          padding: "6px 8px",
+                          background: "var(--color-surface-alt, rgba(255,255,255,0.05))",
+                          borderRadius: 6,
+                          fontSize: 12,
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, overflow: "hidden" }}>
+                          <i className="ti ti-file-description" style={{ flexShrink: 0, color: "var(--color-primary)" }} />
+                          <div style={{ overflow: "hidden" }}>
+                            <div style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                              {doc.document_type}
+                            </div>
+                            <div style={{ color: "var(--color-text-secondary)", fontSize: 11 }}>
+                              {doc.created_by_name && `By ${doc.created_by_name} · `}
+                              {new Date(doc.created_at).toLocaleDateString()}
+                            </div>
+                          </div>
+                        </div>
+                        <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
+                          <a
+                            href={doc.file_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="action-btn"
+                            title="View file"
+                          >
+                            <i className="ti ti-external-link" />
+                          </a>
+                          <button
+                            type="button"
+                            className="action-btn"
+                            title="Delete document"
+                            onClick={() => handleDeleteDocument(doc.document_id)}
+                          >
+                            <i className="ti ti-trash" />
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -860,6 +1163,119 @@ export default function ClientsPage() {
                 <div className="form-group">
                   <label>Client ID</label>
                   <input type="text" value={formatClientId(selectedClient.customer_id)} disabled />
+                </div>
+              )}
+
+              {clientFormMode === "edit" && selectedClient && (
+                <div style={{ marginTop: 12 }}>
+                  <div className="section-divider">Document Status</div>
+                  <div className="status-control-row">
+                    {["pending", "approved", "rejected"].map((status) => {
+                      const verificationStatus = getDocumentVerificationStatus(selectedClient, documents);
+                      const buttonStatus = status === "approved" ? "verified" : status;
+                      return (
+                        <button
+                          key={status}
+                          type="button"
+                          className={`status-choice${verificationStatus === buttonStatus ? " active" : ""}`}
+                          onClick={() => handleUpdateDocumentStatus(status)}
+                        >
+                          {getDocumentStatusLabel(buttonStatus)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div style={{ marginBottom: 12 }}>
+                    <span className={`badge ${getDocumentStatusBadgeClass(getDocumentVerificationStatus(selectedClient, documents))}`}>
+                      {getDocumentStatusLabel(getDocumentVerificationStatus(selectedClient, documents))}
+                    </span>
+                  </div>
+                  <div className="section-divider" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                    Onboarding Documents
+                    <button
+                      type="button"
+                      className="btn-add-contact"
+                      onClick={() => { setDocUploadOpen((v) => !v); setDocFile(null); setDocType(""); }}
+                      title="Upload document"
+                    >
+                      <i className="ti ti-upload" />
+                    </button>
+                  </div>
+
+                  {docUploadOpen && (
+                    <div style={{ marginBottom: 10 }}>
+                      <div className="form-group" style={{ marginBottom: 6 }}>
+                        <input
+                          type="text"
+                          placeholder="Document type (e.g. BIR Form, Contract)"
+                          value={docType}
+                          onChange={(e) => setDocType(e.target.value)}
+                        />
+                      </div>
+                      <div className="form-group" style={{ marginBottom: 6 }}>
+                        <input
+                          type="file"
+                          onChange={(e) => setDocFile(e.target.files[0] || null)}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={handleUploadDocument}
+                        disabled={!docFile || docUploading}
+                        style={{ fontSize: 12, padding: "4px 12px" }}
+                      >
+                        {docUploading ? "Uploading..." : "Upload"}
+                      </button>
+                    </div>
+                  )}
+
+                  {documents.length === 0 ? (
+                    <div className="invoice-panel-empty" style={{ paddingLeft: 0 }}>No documents uploaded yet.</div>
+                  ) : (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      {documents.map((doc) => (
+                        <div
+                          key={doc.document_id}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            padding: "6px 8px",
+                            background: "var(--color-surface-alt, rgba(255,255,255,0.05))",
+                            borderRadius: 6,
+                            fontSize: 12,
+                            gap: 8,
+                          }}
+                        >
+                          <div style={{ display: "flex", alignItems: "center", gap: 6, overflow: "hidden" }}>
+                            <i className="ti ti-file-description" style={{ flexShrink: 0, color: "var(--color-primary)" }} />
+                            <div style={{ overflow: "hidden" }}>
+                              <div style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                {doc.document_type}
+                              </div>
+                              <div style={{ color: "var(--color-text-secondary)", fontSize: 11 }}>
+                                {new Date(doc.created_at).toLocaleDateString()}
+                              </div>
+                            </div>
+                          </div>
+                          <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
+                            <a href={doc.file_url} target="_blank" rel="noopener noreferrer" className="action-btn" title="View">
+                              <i className="ti ti-external-link" />
+                            </a>
+                            <button
+                              type="button"
+                              className="action-btn"
+                              title="Delete"
+                              onClick={() => handleDeleteDocument(doc.document_id)}
+                            >
+                              <i className="ti ti-trash" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

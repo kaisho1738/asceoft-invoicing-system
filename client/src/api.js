@@ -51,6 +51,18 @@ export async function updateClient(token, customerId, clientData) {
   return handleResponse(response);
 }
 
+export async function updateClientDocumentStatus(token, customerId, documentStatus) {
+  const response = await fetch(`${API_BASE}/clients/${customerId}/document-status`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify({ document_status: documentStatus })
+  });
+  return handleResponse(response);
+}
+
 export async function deleteClient(token, customerId) {
   const response = await fetch(`${API_BASE}/clients/${customerId}`, {
     method: 'DELETE',
@@ -105,6 +117,30 @@ export async function deleteInvoice(token, invoiceId) {
     headers: {
       Authorization: `Bearer ${token}`
     }
+  });
+  return handleResponse(response);
+}
+
+export async function fetchClientDocuments(token, customerId) {
+  const response = await fetch(`${API_BASE}/clients/${customerId}/documents`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(response);
+}
+
+export async function uploadClientDocument(token, customerId, formData) {
+  const response = await fetch(`${API_BASE}/clients/${customerId}/documents`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: formData
+  });
+  return handleResponse(response);
+}
+
+export async function deleteClientDocument(token, customerId, documentId) {
+  const response = await fetch(`${API_BASE}/clients/${customerId}/documents/${documentId}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` }
   });
   return handleResponse(response);
 }
