@@ -128,6 +128,17 @@ export async function fetchClientDocuments(token, customerId) {
   return handleResponse(response);
 }
 
+export async function fetchInvoiceReminders(token, invoiceId) {
+  const response = await fetch(`${API_BASE}/invoices/${invoiceId}/reminders`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(response);
+}
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(response);
+}
+
 export async function uploadClientDocument(token, customerId, formData) {
   const response = await fetch(`${API_BASE}/clients/${customerId}/documents`, {
     method: 'POST',
@@ -141,6 +152,21 @@ export async function deleteClientDocument(token, customerId, documentId) {
   const response = await fetch(`${API_BASE}/clients/${customerId}/documents/${documentId}`, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(response);
+}
+
+export async function createInvoiceReminder(token, invoiceId, reminderData) {
+  const response = await fetch(`${API_BASE}/invoices/${invoiceId}/reminders`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify(reminderData)
+  });
+  return handleResponse(response);
+}
   });
   return handleResponse(response);
 }

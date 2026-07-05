@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { getAuth, requireAuth } from '../auth.js';
 import * as invoiceService from '../services/invoiceService.js';
+import * as reminderService from '../services/reminderService.js';
 
 
 //Manages only HTTP requests and responses for invoice ops. Serves as a caller to the invoiceService functions.
@@ -68,6 +69,48 @@ router.delete('/:invoiceId', requireAuth(), async (req, res) => {
         res.json(result);
     } catch (err) {
         console.error('DELETE /api/invoices/:invoiceId error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
+// GET /api/invoices/:invoiceId/reminders
+router.get('/:invoiceId/reminders', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const invoiceId = Number(req.params.invoiceId);
+        if (Number.isNaN(invoiceId)) {
+            return res.status(400).json({ message: 'Invalid invoice id' });
+        }
+
+        const reminders = await reminderService.getInvoiceReminders(userId, invoiceId);
+        res.json(reminders);
+    } catch (err) {
+        console.error('GET /api/invoices/:invoiceId/reminders error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
+// POST /api/invoices/:invoiceId/reminders
+router.post('/:invoiceId/reminders', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const invoiceId = Number(req.params.invoiceId);
+        if (Number.isNaN(invoiceId)) {
+            return res.status(400).json({ message: 'Invalid invoice id' });
+        }
+
+        const reminder = await reminderService.createInvoiceReminder(userId, invoiceId, req.body);
+        res.status(201).json(reminder);
+    } catch (err) {
+        console.error('POST /api/invoices/:invoiceId/reminders error:', err);
         res.status(err.statusCode || 500).json({ message: err.message });
     }
 });
