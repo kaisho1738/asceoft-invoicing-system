@@ -134,10 +134,6 @@ export async function fetchInvoiceReminders(token, invoiceId) {
   });
   return handleResponse(response);
 }
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  return handleResponse(response);
-}
 
 export async function uploadClientDocument(token, customerId, formData) {
   const response = await fetch(`${API_BASE}/clients/${customerId}/documents`, {
@@ -164,9 +160,6 @@ export async function createInvoiceReminder(token, invoiceId, reminderData) {
       Authorization: `Bearer ${token}`
     },
     body: JSON.stringify(reminderData)
-  });
-  return handleResponse(response);
-}
   });
   return handleResponse(response);
 }
