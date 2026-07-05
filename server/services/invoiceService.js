@@ -11,7 +11,8 @@ function serializeInvoice(invoice) {
     const client = invoice.client || {};
     const contact = client.contactpersons?.[0] || {};
     const billing = client.billinginformation?.[0] || {};
-    const items = (invoice.invoiceitems || []).map((item, index) => ({
+    const sourceItems = invoice.items || invoice.invoiceitems || [];
+    const items = sourceItems.map((item, index) => ({
         ...item,
         description: item.description || item.product_id ? `Item ${index + 1}` : '',
     }));
@@ -33,12 +34,30 @@ function serializeInvoice(invoice) {
 function normalizeInvoiceItems(items = []) {
     return items
         .map((item) => ({
+            item_type: item.item_type || 'product',
             description: item.description || '',
             quantity: Number(item.quantity || 0),
             unit_price: Number(item.unit_price || 0),
+            frequency: item.frequency || '',
+            rate: Number(item.rate || 0),
+            total_number: item.total_number === null || item.total_number === undefined ? null : Number(item.total_number || 0),
+            additional_charges: Array.isArray(item.additional_charges)
+                ? item.additional_charges.map((charge) => ({
+                    name: charge.name || '',
+                    quantity: Number(charge.quantity || 0),
+                    price: Number(charge.price || 0),
+                    subtotal: Number(charge.subtotal ?? (Number(charge.quantity || 0) * Number(charge.price || 0))),
+                }))
+                : [],
             subtotal: Number(item.subtotal || 0),
         }))
-        .filter((item) => item.description && item.quantity > 0 && item.unit_price > 0);
+        .filter((item) => {
+            if (!item.description) return false;
+            if (item.item_type === 'service') {
+                return item.rate > 0 && (item.frequency ? true : false);
+            }
+            return item.quantity > 0 && item.unit_price > 0;
+        });
 }
 
 function normalizeStatus(status, dueDate) {
@@ -111,7 +130,7 @@ export async function createInvoice(userId, body) {
     const internalUserId = await getUserInternalId(userId);
     const invoicePayload = normalizeInvoicePayload(body, { companyId, userId, internalUserId });
     const invoice = await invoiceRepo.create(invoicePayload);
-    return serializeInvoice(invoice);
+    return serializeInvoice({ ...invoice, items: invoicePayload.items });
 }
 
 export async function updateInvoice(userId, invoiceId, body) {
@@ -125,7 +144,7 @@ export async function updateInvoice(userId, invoiceId, body) {
     const internalUserId = await getUserInternalId(userId);
     const invoicePayload = normalizeInvoicePayload(body, { companyId, userId, internalUserId });
     const invoice = await invoiceRepo.update(invoiceId, invoicePayload);
-    return serializeInvoice(invoice);
+    return serializeInvoice({ ...invoice, items: invoicePayload.items });
 }
 
 export async function deleteInvoice(userId, invoiceId) {

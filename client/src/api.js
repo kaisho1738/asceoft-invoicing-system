@@ -108,3 +108,22 @@ export async function deleteInvoice(token, invoiceId) {
   });
   return handleResponse(response);
 }
+
+export async function fetchInvoiceReminders(token, invoiceId) {
+  const response = await fetch(`${API_BASE}/invoices/${invoiceId}/reminders`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(response);
+}
+
+export async function createInvoiceReminder(token, invoiceId, reminderData) {
+  const response = await fetch(`${API_BASE}/invoices/${invoiceId}/reminders`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify(reminderData)
+  });
+  return handleResponse(response);
+}
