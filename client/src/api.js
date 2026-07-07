@@ -1,4 +1,4 @@
-const API_BASE = 'http://localhost:4000/api';
+const API_BASE = '/api';
 
 async function handleResponse(response) {
   const json = await response.json().catch(() => ({}));
@@ -51,6 +51,18 @@ export async function updateClient(token, customerId, clientData) {
   return handleResponse(response);
 }
 
+export async function updateClientDocumentStatus(token, customerId, documentStatus) {
+  const response = await fetch(`${API_BASE}/clients/${customerId}/document-status`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify({ document_status: documentStatus })
+  });
+  return handleResponse(response);
+}
+
 export async function deleteClient(token, customerId) {
   const response = await fetch(`${API_BASE}/clients/${customerId}`, {
     method: 'DELETE',
@@ -95,6 +107,59 @@ export async function updateInvoice(token, invoiceId, invoiceData) {
       Authorization: `Bearer ${token}`
     },
     body: JSON.stringify(invoiceData)
+  });
+  return handleResponse(response);
+}
+
+export async function deleteInvoice(token, invoiceId) {
+  const response = await fetch(`${API_BASE}/invoices/${invoiceId}`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`
+    }
+  });
+  return handleResponse(response);
+}
+
+export async function fetchClientDocuments(token, customerId) {
+  const response = await fetch(`${API_BASE}/clients/${customerId}/documents`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(response);
+}
+
+export async function fetchInvoiceReminders(token, invoiceId) {
+  const response = await fetch(`${API_BASE}/invoices/${invoiceId}/reminders`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(response);
+}
+
+export async function uploadClientDocument(token, customerId, formData) {
+  const response = await fetch(`${API_BASE}/clients/${customerId}/documents`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: formData
+  });
+  return handleResponse(response);
+}
+
+export async function deleteClientDocument(token, customerId, documentId) {
+  const response = await fetch(`${API_BASE}/clients/${customerId}/documents/${documentId}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(response);
+}
+
+export async function createInvoiceReminder(token, invoiceId, reminderData) {
+  const response = await fetch(`${API_BASE}/invoices/${invoiceId}/reminders`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify(reminderData)
   });
   return handleResponse(response);
 }

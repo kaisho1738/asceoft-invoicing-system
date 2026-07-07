@@ -2,8 +2,10 @@ import { Router } from 'express';
 import { getAuth, requireAuth } from '../auth.js';
 import * as clientService from '../services/clientService.js';
 import * as invoiceService from '../services/invoiceService.js';
+import multer from 'multer';
+import * as clientDocumentService from '../services/clientDocumentService.js';
 
-
+const upload = multer({ storage: multer.memoryStorage() });
 //Manages only HTTP requests and responses for client ops. Serves as a caller to the clientService functions.
 
 const router = Router();
@@ -66,9 +68,38 @@ router.post('/', requireAuth(), async (req, res) => {
 // PUT /api/clients/:customerId
 router.put('/:customerId', requireAuth(), async (req, res) => {
     try {
-        //to be implemented
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        //extract customer id from URL
+        const customerId = Number(req.params.customerId);
+        const updatedClient = await clientService.updateClient(userId, customerId, req.body);
+        res.json(updatedClient);
     } catch (err) {
         console.error('PUT /api/clients/:customerId error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
+// PATCH /api/clients/:customerId/document-status
+router.patch('/:customerId/document-status', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const customerId = Number(req.params.customerId);
+        const updatedClient = await clientService.updateClientDocumentStatus(
+            userId,
+            customerId,
+            req.body.document_status
+        );
+        res.json(updatedClient);
+    } catch (err) {
+        console.error('PATCH /api/clients/:customerId/document-status error:', err);
         res.status(err.statusCode || 500).json({ message: err.message });
     }
 });
@@ -76,7 +107,14 @@ router.put('/:customerId', requireAuth(), async (req, res) => {
 // DELETE /api/clients/:customerId
 router.delete('/:customerId', requireAuth(), async (req, res) => {
     try {
-        //to be implemented
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const customerId = Number(req.params.customerId);
+        const toDelete = await clientService.deleteClient(userId, customerId);
+        res.json(toDelete);
     } catch (err) {
         console.error('DELETE /api/clients/:customerId error:', err);
         res.status(err.statusCode || 500).json({ message: err.message });
@@ -95,6 +133,62 @@ router.get('/:customerId/invoices', requireAuth(), async (req, res) => {
         res.json(invoices);
     } catch (err) {
         console.error('GET /api/clients/:customerId/invoices error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
+// GET /api/clients/:customerId/documents
+router.get('/:customerId/documents', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) return res.status(403).json({ message: 'Select an organization' });
+
+        const docs = await clientDocumentService.getClientDocuments(
+            userId,
+            Number(req.params.customerId)
+        );
+        res.json(docs);
+    } catch (err) {
+        console.error('GET /api/clients/:customerId/documents error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
+// POST /api/clients/:customerId/documents  (multipart/form-data)
+router.post('/:customerId/documents', requireAuth(), upload.single('file'), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) return res.status(403).json({ message: 'Select an organization' });
+
+        if (!req.file) return res.status(400).json({ message: 'No file provided' });
+
+        const doc = await clientDocumentService.uploadDocument(
+            userId,
+            Number(req.params.customerId),
+            req.file,
+            req.body.document_type
+        );
+        res.status(201).json(doc);
+    } catch (err) {
+        console.error('POST /api/clients/:customerId/documents error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
+// DELETE /api/clients/:customerId/documents/:documentId
+router.delete('/:customerId/documents/:documentId', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) return res.status(403).json({ message: 'Select an organization' });
+
+        const result = await clientDocumentService.deleteDocument(
+            userId,
+            Number(req.params.customerId),
+            Number(req.params.documentId)
+        );
+        res.json(result);
+    } catch (err) {
+        console.error('DELETE /api/clients/:customerId/documents/:documentId error:', err);
         res.status(err.statusCode || 500).json({ message: err.message });
     }
 });

@@ -1,0 +1,34 @@
+import supabase from '../supabase.js';
+
+const REMINDER_SELECT = `
+  reminder_id,
+  invoice_id,
+  sent_at,
+  reminder_type,
+  status,
+  recipient_email,
+  created_at
+`;
+
+export async function findByInvoiceId(invoiceId) {
+    const { data, error } = await supabase
+        .from('reminders')
+        .select(REMINDER_SELECT)
+        .eq('invoice_id', invoiceId)
+        .order('created_at', { ascending: false })
+        .order('reminder_id', { ascending: false });
+
+    if (error) throw error;
+    return data || [];
+}
+
+export async function create(reminderData) {
+    const { data, error } = await supabase
+        .from('reminders')
+        .insert(reminderData)
+        .select(REMINDER_SELECT)
+        .single();
+
+    if (error) throw error;
+    return data;
+}

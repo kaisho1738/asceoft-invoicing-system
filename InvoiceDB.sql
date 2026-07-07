@@ -7,6 +7,7 @@ CREATE TYPE ReminderStatus AS ENUM ('sent', 'failed', 'pending');
 CREATE TYPE PaymentMethod AS ENUM ('cash', 'gcash', 'bank_transfer', 'card');
 CREATE TYPE Role AS ENUM ('admin', 'employee', 'client');
 CREATE TYPE ClientType AS ENUM ('individual', 'corporate');
+CREATE TYPE DocumentStatus AS ENUM ('pending', 'approved', 'rejected');
 
 -- ========
 -- TABLES
@@ -43,6 +44,7 @@ CREATE TABLE client (
   client_type ClientType,
   display_name VARCHAR,
   client_role Role DEFAULT 'client',
+  document_status DocumentStatus DEFAULT 'pending',
   created_at TIMESTAMP DEFAULT now(),
   updated_at TIMESTAMP DEFAULT now()
 );

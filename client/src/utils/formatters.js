@@ -84,5 +84,13 @@ export function lineSubtotal(quantity, unitPrice) {
 }
 
 export function emptyLineItem() {
-  return { description: "", quantity: 1, unit_price: 0 };
+  return {
+    item_type: "product",
+    description: "",
+    quantity: 1,
+    unit_price: 0,
+    frequency: "per hour",
+    rate: 0,
+    additional_charges: [],
+  };
 }
