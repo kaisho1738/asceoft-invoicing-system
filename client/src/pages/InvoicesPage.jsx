@@ -194,6 +194,13 @@ function getServiceAdditionalChargeSubtotal(charge) {
   return Number(charge.quantity || 0) * Number(charge.price || 0);
 }
 
+function clampNumber(value, min, max) {
+  if (value === "") return "";
+  const num = Number(value);
+  if (Number.isNaN(num)) return "";
+  return Math.min(max, Math.max(min, num));
+}
+
 function getLineItemSubtotal(item) {
   if (isServiceItem(item)) {
     const totalNumber = Number(item.total_number || 0);
@@ -253,10 +260,10 @@ function cloneLineItemForEdit(item) {
     total_number: item.total_number === null || item.total_number === undefined ? 1 : Number(item.total_number || 0),
     additional_charges: Array.isArray(item.additional_charges)
       ? item.additional_charges.map((charge) => ({
-          name: charge.name || "",
-          quantity: Number(charge.quantity || 1),
-          price: Number(charge.price || 0),
-        }))
+        name: charge.name || "",
+        quantity: Number(charge.quantity || 1),
+        price: Number(charge.price || 0),
+      }))
       : [],
   };
 }
@@ -878,10 +885,10 @@ export default function InvoicesPage() {
 
   const reminderText = reminderInvoice
     ? REMINDER_TEMPLATE({
-        invoiceLabel: formatInvoiceId(reminderInvoice.invoice_id),
-        amountLabel: formatCurrency(reminderInvoice.total_amount),
-        due_date: reminderInvoice.due_date,
-      })
+      invoiceLabel: formatInvoiceId(reminderInvoice.invoice_id),
+      amountLabel: formatCurrency(reminderInvoice.total_amount),
+      due_date: reminderInvoice.due_date,
+    })
     : "";
 
   return (
@@ -1143,10 +1150,10 @@ export default function InvoicesPage() {
                               {formatCurrency(
                                 item.item_type === "service"
                                   ? (item.rate || item.unit_price) +
-                                    (item.additional_charges || []).reduce(
-                                      (sum, charge) => sum + Number(charge.quantity || 0) * Number(charge.price || 0),
-                                      0,
-                                    )
+                                  (item.additional_charges || []).reduce(
+                                    (sum, charge) => sum + Number(charge.quantity || 0) * Number(charge.price || 0),
+                                    0,
+                                  )
                                   : lineSubtotal(item.quantity, item.unit_price),
                               )}
                             </td>
@@ -1294,12 +1301,12 @@ export default function InvoicesPage() {
                               {formatCurrency(
                                 item.item_type === "service"
                                   ? (item.frequency === "fixed"
-                                      ? (item.rate || item.unit_price)
-                                      : Number(item.total_number || 0) * Number(item.rate || item.unit_price)) +
-                                    (item.additional_charges || []).reduce(
-                                      (sum, charge) => sum + Number(charge.quantity || 0) * Number(charge.price || 0),
-                                      0,
-                                    )
+                                    ? (item.rate || item.unit_price)
+                                    : Number(item.total_number || 0) * Number(item.rate || item.unit_price)) +
+                                  (item.additional_charges || []).reduce(
+                                    (sum, charge) => sum + Number(charge.quantity || 0) * Number(charge.price || 0),
+                                    0,
+                                  )
                                   : lineSubtotal(item.quantity, item.unit_price),
                               )}
                             </td>
@@ -1385,6 +1392,215 @@ export default function InvoicesPage() {
                   />
                 </div>
               </div>
+              <div className="section-divider">Line Items</div>
+              <div className="line-item-list">
+                {lineItems.map((item, index) => (
+                  <div key={index} className="line-item-card">
+                    <div className="line-item-card-header">
+                      <div>
+                        <div className="line-item-card-title">Line item {index + 1}</div>
+                        <div className="line-item-card-subtitle">
+                          Add a product or a service with optional charge breakdowns.
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="action-btn"
+                        title="Remove row"
+                        onClick={() => removeLineItem(index)}
+                      >
+                        <i className="ti ti-trash" />
+                      </button>
+                    </div>
+
+                    <div className="line-item-grid">
+                      <div className="form-group">
+                        <label htmlFor={`item_type_${index}`}>Item type</label>
+                        <select
+                          id={`item_type_${index}`}
+                          value={item.item_type}
+                          onChange={(e) => updateLineItem(index, "item_type", e.target.value)}
+                        >
+                          {ITEM_TYPES.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="form-group line-item-description-group">
+                        <label htmlFor={`item_description_${index}`}>Description</label>
+                        <input
+                          id={`item_description_${index}`}
+                          type="text"
+                          placeholder="Item description"
+                          value={item.description}
+                          onChange={(e) => updateLineItem(index, "description", e.target.value)}
+                        />
+                      </div>
+
+                      {isServiceItem(item) ? (
+                        <>
+                          <div className="form-group">
+                            <label htmlFor={`item_frequency_${index}`}>Frequency</label>
+                            <select
+                              id={`item_frequency_${index}`}
+                              value={item.frequency}
+                              onChange={(e) => updateLineItem(index, "frequency", e.target.value)}
+                            >
+                              {SERVICE_FREQUENCIES.map((option) => (
+                                <option key={option.value} value={option.value}>
+                                  {option.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="form-group">
+                            <label htmlFor={`item_rate_${index}`}>{serviceChargeLabel(item.frequency)}</label>
+                            <input
+                              id={`item_rate_${index}`}
+                              type="number"
+                              min="0"
+                              max="999999999" //999k rate limit
+                              step="0.01"
+                              value={item.rate}
+                              onChange={(e) => updateLineItem(index, "rate", clampNumber(e.target.value, 0, 999999999))}
+                            />
+                          </div>
+
+                          <div className="form-group">
+                            <label htmlFor={`item_total_number_${index}`}>{serviceTotalLabel(item.frequency)}</label>
+                            <input
+                              id={`item_total_number_${index}`}
+                              type="number"
+                              min="0"
+                              max="999"
+                              step="1"
+                              placeholder={item.frequency === "fixed" ? "N/A" : "0"}
+                              value={item.frequency === "fixed" ? "" : item.total_number}
+                              disabled={item.frequency === "fixed"}
+                              onChange={(e) => updateLineItem(index, "total_number", clampNumber(e.target.value, 0, 999))}
+                            />
+                          </div>
+
+                          <div className="service-charge-block">
+                            <div className="service-charge-block-header">
+                              <div>
+                                <div className="service-charge-title">Additional charges</div>
+                                <div className="service-charge-subtitle">
+                                  Add extra billable items inside this service.
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                className="btn btn-ghost service-charge-add"
+                                onClick={() => addAdditionalCharge(index)}
+                              >
+                                <i className="ti ti-plus" /> Add charge
+                              </button>
+                            </div>
+
+                            <div className="service-charge-list">
+                              {(item.additional_charges || []).map((charge, chargeIndex) => (
+                                <div key={chargeIndex} className="service-charge-row">
+                                  <div className="form-group">
+                                    <label>Name</label>
+                                    <input
+                                      type="text"
+                                      placeholder="Charge name"
+                                      value={charge.name}
+                                      onChange={(e) =>
+                                        updateAdditionalCharge(index, chargeIndex, "name", e.target.value)
+                                      }
+                                    />
+                                  </div>
+                                  <div className="form-group">
+                                    <label>Qty</label>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      max="999"
+                                      step="1"
+                                      value={charge.quantity}
+                                      onChange={(e) =>
+                                        updateAdditionalCharge(index, chargeIndex, "quantity", clampNumber(e.target.value, 0, 999))
+                                      }
+                                    />
+                                  </div>
+                                  <div className="form-group">
+                                    <label>Price</label>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      max="999999999"
+                                      step="0.01"
+                                      value={charge.price}
+                                      onChange={(e) =>
+                                        updateAdditionalCharge(index, chargeIndex, "price", clampNumber(e.target.value, 0, 999999999))
+                                      }
+                                    />
+                                  </div>
+                                  <div className="service-charge-total amount-cell">
+                                    {formatCurrency(getServiceAdditionalChargeSubtotal(charge))}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    className="action-btn"
+                                    title="Remove additional charge"
+                                    onClick={() => removeAdditionalCharge(index, chargeIndex)}
+                                  >
+                                    <i className="ti ti-trash" />
+                                  </button>
+                                </div>
+                              ))}
+                              {(item.additional_charges || []).length === 0 && (
+                                <div className="service-charge-empty">No additional charges yet.</div>
+                              )}
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="form-group">
+                            <label htmlFor={`item_quantity_${index}`}>Qty</label>
+                            <input
+                              id={`item_quantity_${index}`}
+                              type="number"
+                              min="0"
+                              max="999"
+                              step="1"
+                              value={item.quantity}
+                              onChange={(e) => updateLineItem(index, "quantity", clampNumber(e.target.value, 0, 999))}
+                            />
+                          </div>
+                          <div className="form-group">
+                            <label htmlFor={`item_unit_price_${index}`}>Unit Price</label>
+                            <input
+                              id={`item_unit_price_${index}`}
+                              type="number"
+                              min="0"
+                              max="999999999"
+                              step="0.01"
+                              value={item.unit_price}
+                              onChange={(e) => updateLineItem(index, "unit_price", clampNumber(e.target.value, 0, 999999999))}
+                            />
+                          </div>
+                        </>
+                      )}
+
+                      <div className="line-item-subtotal-panel">
+                        <span>Subtotal</span>
+                        <strong className="amount-cell">{formatCurrency(getLineItemSubtotal(item))}</strong>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <button type="button" className="btn btn-ghost line-items-add" onClick={addLineItem}>
+                <i className="ti ti-plus" /> Add line item
+              </button>
               <div className="plan-card">
                 <div className="form-group plan-select-group">
                   <label htmlFor="payment_plan">Payment Plan</label>
@@ -1400,7 +1616,6 @@ export default function InvoicesPage() {
                     <option value="annual_installment">Annual installment</option>
                   </select>
                 </div>
-
                 {paymentPlan === "buy_now_pay_later" && (
                   <div className="plan-subgrid">
                     <div className="form-group">
@@ -1481,10 +1696,14 @@ export default function InvoicesPage() {
                         id="installment_downpayment_value"
                         type="number"
                         min="0"
+                        max={installmentDownpaymentType === "percentage" ? 100 : 999999999}
                         step="0.01"
                         placeholder={installmentDownpaymentType === "percentage" ? "% of total" : "₱0.00"}
                         value={installmentDownpaymentValue}
-                        onChange={(e) => setInstallmentDownpaymentValue(e.target.value)}
+                        onChange={(e) => {
+                          const max = installmentDownpaymentType === "percentage" ? 100 : 999999999;
+                          setInstallmentDownpaymentValue(clampNumber(e.target.value, 0, max));
+                        }}
                       />
                     </div>
 
@@ -1497,7 +1716,7 @@ export default function InvoicesPage() {
                         step="1"
                         value={installmentDuration}
                         onChange={(e) => {
-                          const nextDuration = e.target.value;
+                          const nextDuration = clampNumber(e.target.value, 1, 999)
                           setInstallmentDuration(nextDuration);
                           setDueDate(getPaymentPlanDueDate({
                             paymentPlan,
@@ -1555,210 +1774,6 @@ export default function InvoicesPage() {
                   )}
                 </div>
               </div>
-
-              <div className="section-divider">Line Items</div>
-              <div className="line-item-list">
-                {lineItems.map((item, index) => (
-                  <div key={index} className="line-item-card">
-                    <div className="line-item-card-header">
-                      <div>
-                        <div className="line-item-card-title">Line item {index + 1}</div>
-                        <div className="line-item-card-subtitle">
-                          Add a product or a service with optional charge breakdowns.
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="action-btn"
-                        title="Remove row"
-                        onClick={() => removeLineItem(index)}
-                      >
-                        <i className="ti ti-trash" />
-                      </button>
-                    </div>
-
-                    <div className="line-item-grid">
-                      <div className="form-group">
-                        <label htmlFor={`item_type_${index}`}>Item type</label>
-                        <select
-                          id={`item_type_${index}`}
-                          value={item.item_type}
-                          onChange={(e) => updateLineItem(index, "item_type", e.target.value)}
-                        >
-                          {ITEM_TYPES.map((option) => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="form-group line-item-description-group">
-                        <label htmlFor={`item_description_${index}`}>Description</label>
-                        <input
-                          id={`item_description_${index}`}
-                          type="text"
-                          placeholder="Item description"
-                          value={item.description}
-                          onChange={(e) => updateLineItem(index, "description", e.target.value)}
-                        />
-                      </div>
-
-                      {isServiceItem(item) ? (
-                        <>
-                          <div className="form-group">
-                            <label htmlFor={`item_frequency_${index}`}>Frequency</label>
-                            <select
-                              id={`item_frequency_${index}`}
-                              value={item.frequency}
-                              onChange={(e) => updateLineItem(index, "frequency", e.target.value)}
-                            >
-                              {SERVICE_FREQUENCIES.map((option) => (
-                                <option key={option.value} value={option.value}>
-                                  {option.label}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <div className="form-group">
-                            <label htmlFor={`item_rate_${index}`}>{serviceChargeLabel(item.frequency)}</label>
-                            <input
-                              id={`item_rate_${index}`}
-                              type="number"
-                              min="0"
-                              step="0.01"
-                              value={item.rate}
-                              onChange={(e) => updateLineItem(index, "rate", e.target.value)}
-                            />
-                          </div>
-
-                          <div className="form-group">
-                            <label htmlFor={`item_total_number_${index}`}>{serviceTotalLabel(item.frequency)}</label>
-                            <input
-                              id={`item_total_number_${index}`}
-                              type="number"
-                              min="0"
-                              step="1"
-                              placeholder={item.frequency === "fixed" ? "N/A" : "0"}
-                              value={item.frequency === "fixed" ? "" : item.total_number}
-                              disabled={item.frequency === "fixed"}
-                              onChange={(e) => updateLineItem(index, "total_number", e.target.value)}
-                            />
-                          </div>
-
-                          <div className="service-charge-block">
-                            <div className="service-charge-block-header">
-                              <div>
-                                <div className="service-charge-title">Additional charges</div>
-                                <div className="service-charge-subtitle">
-                                  Add extra billable items inside this service.
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                className="btn btn-ghost service-charge-add"
-                                onClick={() => addAdditionalCharge(index)}
-                              >
-                                <i className="ti ti-plus" /> Add charge
-                              </button>
-                            </div>
-
-                            <div className="service-charge-list">
-                              {(item.additional_charges || []).map((charge, chargeIndex) => (
-                                <div key={chargeIndex} className="service-charge-row">
-                                  <div className="form-group">
-                                    <label>Name</label>
-                                    <input
-                                      type="text"
-                                      placeholder="Charge name"
-                                      value={charge.name}
-                                      onChange={(e) =>
-                                        updateAdditionalCharge(index, chargeIndex, "name", e.target.value)
-                                      }
-                                    />
-                                  </div>
-                                  <div className="form-group">
-                                    <label>Qty</label>
-                                    <input
-                                      type="number"
-                                      min="0"
-                                      step="1"
-                                      value={charge.quantity}
-                                      onChange={(e) =>
-                                        updateAdditionalCharge(index, chargeIndex, "quantity", e.target.value)
-                                      }
-                                    />
-                                  </div>
-                                  <div className="form-group">
-                                    <label>Price</label>
-                                    <input
-                                      type="number"
-                                      min="0"
-                                      step="0.01"
-                                      value={charge.price}
-                                      onChange={(e) =>
-                                        updateAdditionalCharge(index, chargeIndex, "price", e.target.value)
-                                      }
-                                    />
-                                  </div>
-                                  <div className="service-charge-total amount-cell">
-                                    {formatCurrency(getServiceAdditionalChargeSubtotal(charge))}
-                                  </div>
-                                  <button
-                                    type="button"
-                                    className="action-btn"
-                                    title="Remove additional charge"
-                                    onClick={() => removeAdditionalCharge(index, chargeIndex)}
-                                  >
-                                    <i className="ti ti-trash" />
-                                  </button>
-                                </div>
-                              ))}
-                              {(item.additional_charges || []).length === 0 && (
-                                <div className="service-charge-empty">No additional charges yet.</div>
-                              )}
-                            </div>
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <div className="form-group">
-                            <label htmlFor={`item_quantity_${index}`}>Qty</label>
-                            <input
-                              id={`item_quantity_${index}`}
-                              type="number"
-                              min="0"
-                              step="1"
-                              value={item.quantity}
-                              onChange={(e) => updateLineItem(index, "quantity", e.target.value)}
-                            />
-                          </div>
-                          <div className="form-group">
-                            <label htmlFor={`item_unit_price_${index}`}>Unit Price</label>
-                            <input
-                              id={`item_unit_price_${index}`}
-                              type="number"
-                              min="0"
-                              step="0.01"
-                              value={item.unit_price}
-                              onChange={(e) => updateLineItem(index, "unit_price", e.target.value)}
-                            />
-                          </div>
-                        </>
-                      )}
-
-                      <div className="line-item-subtotal-panel">
-                        <span>Subtotal</span>
-                        <strong className="amount-cell">{formatCurrency(getLineItemSubtotal(item))}</strong>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <button type="button" className="btn btn-ghost line-items-add" onClick={addLineItem}>
-                <i className="ti ti-plus" /> Add line item
-              </button>
             </div>
             <div className="modal-footer modal-footer-split">
               <div className="invoice-total-row">
