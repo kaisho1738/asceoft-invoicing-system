@@ -678,7 +678,7 @@ export default function ClientsPage() {
                   </th>
                   <th>Client</th>
                   <th>Type</th>
-                  <th>Status</th>
+                  <th>Verification</th>
                   <th>Contact</th>
                   <th>Total Billed</th>
                   <th>Status</th>
