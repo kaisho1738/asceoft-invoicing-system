@@ -91,6 +91,8 @@ const CUSTOMER_TABS = [
   { id: "Inactive", label: "Inactive" },
 ];
 
+const CLIENTS_PER_PAGE = 10;
+
 export default function ClientsPage() {
   const { isSignedIn, orgId, getToken } = useAuth();
   const [clients, setClients] = useState([]);
@@ -107,6 +109,7 @@ export default function ClientsPage() {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteTargetClient, setDeleteTargetClient] = useState(null);
   const [activeTab, setActiveTab] = useState("all");
+  const [currentPage, setCurrentPage] = useState(1);
   const [invoiceTotals, setInvoiceTotals] = useState({});
   const refreshMessageTimer = useRef(null);
   const [documents, setDocuments] = useState([]);
@@ -156,6 +159,23 @@ export default function ClientsPage() {
     return visibleClients.filter((client) => matchesClientSearch(client, searchQuery));
   }, [clients, organizationInvoices, searchQuery, activeTab]);
 
+  const totalClientPages = Math.max(1, Math.ceil(filteredClients.length / CLIENTS_PER_PAGE));
+  const activeClientPage = Math.min(currentPage, totalClientPages);
+  const currentPageClients = useMemo(() => {
+    const startIndex = (activeClientPage - 1) * CLIENTS_PER_PAGE;
+    return filteredClients.slice(startIndex, startIndex + CLIENTS_PER_PAGE);
+  }, [filteredClients, activeClientPage]);
+  const visibleClientStart = filteredClients.length === 0 ? 0 : (activeClientPage - 1) * CLIENTS_PER_PAGE + 1;
+  const visibleClientEnd = Math.min(activeClientPage * CLIENTS_PER_PAGE, filteredClients.length);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeTab, searchQuery]);
+
+  useEffect(() => {
+    setCurrentPage((page) => Math.min(page, totalClientPages));
+  }, [totalClientPages]);
+
   const invoiceClientIds = useMemo(
     () => new Set(organizationInvoices.map((invoice) => invoice.client_id)),
     [organizationInvoices],
@@ -169,6 +189,16 @@ export default function ClientsPage() {
       Inactive: clients.filter((client) => getClientStatus(client, invoiceClientIds) === "Inactive").length,
     };
   }, [clients, invoiceClientIds]);
+
+  const activeClientCount = useMemo(() => {
+    return clients.filter((client) => getClientStatus(client, invoiceClientIds) === "Active").length;
+  }, [clients, invoiceClientIds]);
+
+  const outstandingTotal = useMemo(() => {
+    return organizationInvoices
+      .filter((invoice) => invoice.status !== "paid")
+      .reduce((total, invoice) => total + Number(invoice.total_amount || 0), 0);
+  }, [organizationInvoices]);
 
   async function loadClients() {
     try {
@@ -635,11 +665,11 @@ export default function ClientsPage() {
           </div>
           <div className="stat-card">
             <div className="stat-label">Active</div>
-            <div className="stat-value">{clients.length}</div>
+            <div className="stat-value">{activeClientCount}</div>
           </div>
           <div className="stat-card">
             <div className="stat-label">Outstanding</div>
-            <div className="stat-value">-</div>
+            <div className="stat-value">₱{outstandingTotal.toFixed(2)}</div>
           </div>
         </div>
 
@@ -693,7 +723,7 @@ export default function ClientsPage() {
                     </td>
                   </tr>
                 ) : (
-                  filteredClients.map((client) => {
+                  currentPageClients.map((client) => {
                     const isSelected = selectedClient?.customer_id === client.customer_id;
                     const total = invoiceTotals[client.customer_id];
                     const documentStatus = getDocumentVerificationStatus(client);
@@ -753,14 +783,38 @@ export default function ClientsPage() {
           </div>
           <div className="table-footer">
             <span className="footer-meta">
-              Showing <b>{filteredClients.length}</b> of {clients.length} clients
+              Showing <b>{visibleClientStart}-{visibleClientEnd}</b> of {filteredClients.length} clients
             </span>
             <div className="page-nav">
-              <button type="button" className="page-btn"><i className="ti ti-chevron-left" style={{ fontSize: 13 }} /></button>
-              <button type="button" className="page-btn active">1</button>
-              <button type="button" className="page-btn">2</button>
-              <button type="button" className="page-btn">3</button>
-              <button type="button" className="page-btn"><i className="ti ti-chevron-right" style={{ fontSize: 13 }} /></button>
+              <button
+                type="button"
+                className="page-btn"
+                onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                disabled={activeClientPage === 1}
+                aria-label="Previous client page"
+              >
+                <i className="ti ti-chevron-left" style={{ fontSize: 13 }} />
+              </button>
+              {Array.from({ length: totalClientPages }, (_, index) => index + 1).map((page) => (
+                <button
+                  key={page}
+                  type="button"
+                  className={`page-btn${activeClientPage === page ? " active" : ""}`}
+                  onClick={() => setCurrentPage(page)}
+                  aria-current={activeClientPage === page ? "page" : undefined}
+                >
+                  {page}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="page-btn"
+                onClick={() => setCurrentPage((page) => Math.min(totalClientPages, page + 1))}
+                disabled={activeClientPage === totalClientPages}
+                aria-label="Next client page"
+              >
+                <i className="ti ti-chevron-right" style={{ fontSize: 13 }} />
+              </button>
             </div>
           </div>
         </div>

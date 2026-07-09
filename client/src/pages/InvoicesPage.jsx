@@ -52,6 +52,8 @@ const SERVICE_FREQUENCIES = [
   { value: "fixed", label: "Fixed" },
 ];
 
+const INVOICES_PER_PAGE = 10;
+
 function formatReminderLabel(reminderType) {
   if (reminderType === "automatic_7_days_before_due_date") {
     return "Automatically send reminders 7 day before due date";
@@ -274,10 +276,18 @@ function serviceChargeLabel(frequency) {
 }
 
 function statusBadgeClass(status) {
-  if (status === "Paid") return "badge-paid";
-  if (status === "Overdue") return "badge-overdue";
-  if (status === "Pending") return "badge-pending";
+  if (status === "paid") return "badge-paid";
+  if (status === "overdue") return "badge-overdue";
+  if (status === "partial") return "badge-pending";
   return "badge-ind";
+}
+
+function formatInvoiceStatus(status) {
+  if (status === "paid") return "Paid";
+  if (status === "overdue") return "Overdue";
+  if (status === "partial") return "Partial";
+  if (status === "cancelled") return "Cancelled";
+  return status || "Partial";
 }
 
 export default function InvoicesPage() {
@@ -297,6 +307,7 @@ export default function InvoicesPage() {
   const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
   const [pdfPreviewInvoice, setPdfPreviewInvoice] = useState(null);
   const [pdfLoadingId, setPdfLoadingId] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
 
   const [selectedClientId, setSelectedClientId] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(todayISO());
@@ -313,13 +324,14 @@ export default function InvoicesPage() {
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [editingInvoiceId, setEditingInvoiceId] = useState(null);
-  const [invoiceStatus, setInvoiceStatus] = useState("Pending");
+  const [invoiceStatus, setInvoiceStatus] = useState("partial");
   const refreshMessageTimer = useRef(null);
 
   useEffect(() => {
     if (!isSignedIn || !orgId) {
       setClients([]);
       setInvoices([]);
+      setCurrentPage(1);
       return;
     }
     loadData();
@@ -338,16 +350,33 @@ export default function InvoicesPage() {
     return invoices.filter((inv) => matchesInvoiceSearch(inv, searchQuery));
   }, [invoices, searchQuery]);
 
-  const pendingCount = useMemo(
-    () => invoices.filter((inv) => inv.status === "Pending").length,
+  const totalInvoicePages = Math.max(1, Math.ceil(filteredInvoices.length / INVOICES_PER_PAGE));
+  const activeInvoicePage = Math.min(currentPage, totalInvoicePages);
+  const currentPageInvoices = useMemo(() => {
+    const startIndex = (activeInvoicePage - 1) * INVOICES_PER_PAGE;
+    return filteredInvoices.slice(startIndex, startIndex + INVOICES_PER_PAGE);
+  }, [filteredInvoices, activeInvoicePage]);
+  const visibleInvoiceStart = filteredInvoices.length === 0 ? 0 : (activeInvoicePage - 1) * INVOICES_PER_PAGE + 1;
+  const visibleInvoiceEnd = Math.min(activeInvoicePage * INVOICES_PER_PAGE, filteredInvoices.length);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    setCurrentPage((page) => Math.min(page, totalInvoicePages));
+  }, [totalInvoicePages]);
+
+  const partialCount = useMemo(
+    () => invoices.filter((inv) => inv.status === "partial").length,
     [invoices],
   );
 
   const outstandingTotal = useMemo(
     () =>
       invoices
-        .filter((inv) => inv.status === "Pending" || inv.status === "Overdue")
-        .reduce((sum, inv) => sum + inv.total_amount, 0),
+        .filter((inv) => inv.status === "partial" || inv.status === "overdue")
+        .reduce((sum, inv) => sum + Number(inv.total_amount || 0), 0),
     [invoices],
   );
 
@@ -462,7 +491,7 @@ export default function InvoicesPage() {
     setInstallmentDownpaymentType("flat");
     setInstallmentDownpaymentValue("");
     setInstallmentDuration(1);
-    setInvoiceStatus("Pending");
+    setInvoiceStatus("partial");
     setEditingInvoiceId(null);
   }
 
@@ -553,8 +582,8 @@ export default function InvoicesPage() {
   }
 
   function getEffectiveInvoiceStatus(baseStatus) {
-    if (baseStatus === "Paid") return "Paid";
-    return dueDate && dueDate < todayISO() ? "Overdue" : baseStatus;
+    if (baseStatus === "paid") return "paid";
+    return dueDate && dueDate < todayISO() ? "overdue" : baseStatus;
   }
 
   function handlePaymentPlanChange(value) {
@@ -632,6 +661,49 @@ export default function InvoicesPage() {
 
     if (!validateInvoiceDates()) return;
 
+    const filledLineItems = lineItems.filter((item) => String(item.description || "").trim().length > 0);
+    if (filledLineItems.length === 0) {
+      setError("Add at least one item or service before creating an invoice");
+      return;
+    }
+
+    const incompleteLineItem = lineItems.find((item) => {
+      const hasDescription = String(item.description || "").trim().length > 0;
+      const hasProductValues = !isServiceItem(item) && (Number(item.quantity || 0) > 0 || Number(item.unit_price || 0) > 0);
+      const hasServiceValues = isServiceItem(item) && (
+        Number(item.rate || 0) > 0 ||
+        (item.frequency !== "fixed" && Number(item.total_number || 0) > 0) ||
+        (item.additional_charges || []).some((charge) =>
+          String(charge.name || "").trim() ||
+          Number(charge.quantity || 0) > 0 ||
+          Number(charge.price || 0) > 0
+        )
+      );
+      return !hasDescription && (hasProductValues || hasServiceValues);
+    });
+    if (incompleteLineItem) {
+      setError("Each item or service needs a description");
+      return;
+    }
+
+    const invalidProduct = filledLineItems.find(
+      (item) => !isServiceItem(item) && (Number(item.quantity || 0) <= 0 || Number(item.unit_price || 0) <= 0),
+    );
+    if (invalidProduct) {
+      setError("Product items need a quantity and unit price greater than zero");
+      return;
+    }
+
+    const invalidService = filledLineItems.find((item) => {
+      if (!isServiceItem(item)) return false;
+      if (!item.frequency || Number(item.rate || 0) <= 0) return true;
+      return item.frequency !== "fixed" && Number(item.total_number || 0) <= 0;
+    });
+    if (invalidService) {
+      setError("Service items need a quantity and price greater than zero");
+      return;
+    }
+
     const hasPartialServiceCharge = lineItems.some(
       (item) =>
         isServiceItem(item) &&
@@ -656,27 +728,6 @@ export default function InvoicesPage() {
 
     if (validItems.length === 0) {
       setError("Add at least one line item with a description");
-      return;
-    }
-
-    const invalidProduct = validItems.find(
-      (item) => item.item_type === "product" && (item.quantity <= 0 || item.unit_price <= 0),
-    );
-    if (invalidProduct) {
-      setError("Product items need a quantity and unit price greater than zero");
-      return;
-    }
-
-    const invalidService = validItems.find(
-      (item) => {
-        if (item.item_type !== "service") return false;
-        if (!item.frequency || item.rate <= 0) return true;
-        if (item.frequency !== "fixed" && Number(item.total_number || 0) <= 0) return true;
-        return false;
-      },
-    );
-    if (invalidService) {
-      setError("Service items need a frequency, total number, and rate greater than zero");
       return;
     }
 
@@ -715,7 +766,7 @@ export default function InvoicesPage() {
         invoice_date: invoiceDate,
         due_date: dueDate,
         total_amount: total,
-        status: editingInvoiceId ? getEffectiveInvoiceStatus(invoiceStatus) : getEffectiveInvoiceStatus("Pending"),
+        status: editingInvoiceId ? getEffectiveInvoiceStatus(invoiceStatus) : getEffectiveInvoiceStatus("partial"),
         items: validItems
       };
 
@@ -909,8 +960,8 @@ export default function InvoicesPage() {
             <div className="stat-value">{invoices.length}</div>
           </div>
           <div className="stat-card">
-            <div className="stat-label">Pending</div>
-            <div className="stat-value">{pendingCount}</div>
+            <div className="stat-label">Partial</div>
+            <div className="stat-value">{partialCount}</div>
           </div>
           <div className="stat-card">
             <div className="stat-label">Outstanding</div>
@@ -963,7 +1014,7 @@ export default function InvoicesPage() {
                     <td colSpan={7}>No invoices match your search.</td>
                   </tr>
                 ) : (
-                  filteredInvoices.map((invoice) => (
+                  currentPageInvoices.map((invoice) => (
                     <tr key={invoice.invoice_id} onClick={() => openDetailsModal(invoice)}>
                       <td>
                         <div className="client-cell">
@@ -979,7 +1030,7 @@ export default function InvoicesPage() {
                       <td className="amount-cell">{formatCurrency(invoice.total_amount)}</td>
                       <td>
                         <span className={`badge ${statusBadgeClass(invoice.status)}`}>
-                          {invoice.status}
+                          {formatInvoiceStatus(invoice.status)}
                         </span>
                       </td>
                       <td>
@@ -1041,8 +1092,39 @@ export default function InvoicesPage() {
           </div>
           <div className="table-footer">
             <span className="footer-meta">
-              Showing <b>{filteredInvoices.length}</b> of {invoices.length} invoices
+              Showing <b>{visibleInvoiceStart}-{visibleInvoiceEnd}</b> of {filteredInvoices.length} invoices
             </span>
+            <div className="page-nav">
+              <button
+                type="button"
+                className="page-btn"
+                onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                disabled={activeInvoicePage === 1}
+                aria-label="Previous invoice page"
+              >
+                <i className="ti ti-chevron-left" style={{ fontSize: 13 }} />
+              </button>
+              {Array.from({ length: totalInvoicePages }, (_, index) => index + 1).map((page) => (
+                <button
+                  key={page}
+                  type="button"
+                  className={`page-btn${activeInvoicePage === page ? " active" : ""}`}
+                  onClick={() => setCurrentPage(page)}
+                  aria-current={activeInvoicePage === page ? "page" : undefined}
+                >
+                  {page}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="page-btn"
+                onClick={() => setCurrentPage((page) => Math.min(totalInvoicePages, page + 1))}
+                disabled={activeInvoicePage === totalInvoicePages}
+                aria-label="Next invoice page"
+              >
+                <i className="ti ti-chevron-right" style={{ fontSize: 13 }} />
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -1096,7 +1178,7 @@ export default function InvoicesPage() {
                       </div>
                       <div>
                         <span className={`badge ${statusBadgeClass(selectedInvoice.status)}`}>
-                          {selectedInvoice.status}
+                          {formatInvoiceStatus(selectedInvoice.status)}
                         </span>
                       </div>
                     </div>
@@ -1260,7 +1342,7 @@ export default function InvoicesPage() {
                       <div className="pdf-preview-summary-label">Invoice details</div>
                       <div className="pdf-preview-summary-meta">Invoice date: {pdfPreviewInvoice.invoice_date}</div>
                       <div className="pdf-preview-summary-meta">Due date: {pdfPreviewInvoice.due_date}</div>
-                      <div className="pdf-preview-summary-meta">Status: {pdfPreviewInvoice.status}</div>
+                      <div className="pdf-preview-summary-meta">Status: {formatInvoiceStatus(pdfPreviewInvoice.status)}</div>
                     </div>
                   </div>
 
@@ -1766,9 +1848,9 @@ export default function InvoicesPage() {
                         value={invoiceStatus}
                         onChange={(e) => setInvoiceStatus(e.target.value)}
                       >
-                        <option value="Pending">Pending</option>
-                        <option value="Paid">Paid</option>
-                        <option value="Overdue">Overdue</option>
+                        <option value="partial">Partial</option>
+                        <option value="paid">Paid</option>
+                        <option value="overdue">Overdue</option>
                       </select>
                     </div>
                   )}

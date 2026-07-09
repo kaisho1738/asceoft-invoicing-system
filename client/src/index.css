@@ -874,6 +874,7 @@ tbody td {
   from {
     transform: rotate(0deg);
   }
+
   to {
     transform: rotate(360deg);
   }
@@ -915,6 +916,11 @@ tbody td {
   background: #1a1a1a;
   color: #fff;
   border-color: #1a1a1a;
+}
+
+.page-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 .page-nav {
