@@ -52,6 +52,8 @@ const SERVICE_FREQUENCIES = [
   { value: "fixed", label: "Fixed" },
 ];
 
+const INVOICES_PER_PAGE = 10;
+
 function formatReminderLabel(reminderType) {
   if (reminderType === "automatic_7_days_before_due_date") {
     return "Automatically send reminders 7 day before due date";
@@ -305,6 +307,7 @@ export default function InvoicesPage() {
   const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
   const [pdfPreviewInvoice, setPdfPreviewInvoice] = useState(null);
   const [pdfLoadingId, setPdfLoadingId] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
 
   const [selectedClientId, setSelectedClientId] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(todayISO());
@@ -328,6 +331,7 @@ export default function InvoicesPage() {
     if (!isSignedIn || !orgId) {
       setClients([]);
       setInvoices([]);
+      setCurrentPage(1);
       return;
     }
     loadData();
@@ -345,6 +349,23 @@ export default function InvoicesPage() {
     if (!searchQuery.trim()) return invoices;
     return invoices.filter((inv) => matchesInvoiceSearch(inv, searchQuery));
   }, [invoices, searchQuery]);
+
+  const totalInvoicePages = Math.max(1, Math.ceil(filteredInvoices.length / INVOICES_PER_PAGE));
+  const activeInvoicePage = Math.min(currentPage, totalInvoicePages);
+  const currentPageInvoices = useMemo(() => {
+    const startIndex = (activeInvoicePage - 1) * INVOICES_PER_PAGE;
+    return filteredInvoices.slice(startIndex, startIndex + INVOICES_PER_PAGE);
+  }, [filteredInvoices, activeInvoicePage]);
+  const visibleInvoiceStart = filteredInvoices.length === 0 ? 0 : (activeInvoicePage - 1) * INVOICES_PER_PAGE + 1;
+  const visibleInvoiceEnd = Math.min(activeInvoicePage * INVOICES_PER_PAGE, filteredInvoices.length);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    setCurrentPage((page) => Math.min(page, totalInvoicePages));
+  }, [totalInvoicePages]);
 
   const partialCount = useMemo(
     () => invoices.filter((inv) => inv.status === "partial").length,
@@ -993,7 +1014,7 @@ export default function InvoicesPage() {
                     <td colSpan={7}>No invoices match your search.</td>
                   </tr>
                 ) : (
-                  filteredInvoices.map((invoice) => (
+                  currentPageInvoices.map((invoice) => (
                     <tr key={invoice.invoice_id} onClick={() => openDetailsModal(invoice)}>
                       <td>
                         <div className="client-cell">
@@ -1071,8 +1092,39 @@ export default function InvoicesPage() {
           </div>
           <div className="table-footer">
             <span className="footer-meta">
-              Showing <b>{filteredInvoices.length}</b> of {invoices.length} invoices
+              Showing <b>{visibleInvoiceStart}-{visibleInvoiceEnd}</b> of {filteredInvoices.length} invoices
             </span>
+            <div className="page-nav">
+              <button
+                type="button"
+                className="page-btn"
+                onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                disabled={activeInvoicePage === 1}
+                aria-label="Previous invoice page"
+              >
+                <i className="ti ti-chevron-left" style={{ fontSize: 13 }} />
+              </button>
+              {Array.from({ length: totalInvoicePages }, (_, index) => index + 1).map((page) => (
+                <button
+                  key={page}
+                  type="button"
+                  className={`page-btn${activeInvoicePage === page ? " active" : ""}`}
+                  onClick={() => setCurrentPage(page)}
+                  aria-current={activeInvoicePage === page ? "page" : undefined}
+                >
+                  {page}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="page-btn"
+                onClick={() => setCurrentPage((page) => Math.min(totalInvoicePages, page + 1))}
+                disabled={activeInvoicePage === totalInvoicePages}
+                aria-label="Next invoice page"
+              >
+                <i className="ti ti-chevron-right" style={{ fontSize: 13 }} />
+              </button>
+            </div>
           </div>
         </div>
       </div>
