@@ -81,6 +81,16 @@ function formatReminderTimestamp(reminder) {
   }).format(new Date(value));
 }
 
+function formatDisplayDate(dateISO) {
+  if (!dateISO) return "";
+  const date = new Date(`${dateISO}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return dateISO;
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const year = date.getFullYear();
+  return `${day}/${month}/${year}`;
+}
+
 function formatOrganizationName(orgSlug) {
   if (!orgSlug) return "Asceoft";
   return orgSlug
@@ -120,12 +130,16 @@ function serviceTotalLabel(frequency) {
   return unit ? `Total number of ${unit}` : "Total number of";
 }
 
+//Updated to provide date exactly as inputted
 function addToISODate(dateISO, { days = 0, months = 0, years = 0 } = {}) {
   const date = new Date(`${dateISO}T00:00:00`);
   date.setDate(date.getDate() + days);
   date.setMonth(date.getMonth() + months);
   date.setFullYear(date.getFullYear() + years);
-  return date.toISOString().slice(0, 10);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 function getInstallmentUnit(paymentPlan) {
@@ -1020,13 +1034,13 @@ export default function InvoicesPage() {
                         <div className="client-cell">
                           <div>
                             <div className="client-name">{formatInvoiceId(invoice.invoice_id)}</div>
-                            <div className="client-id">{invoice.invoice_date}</div>
+                            <div className="client-id">{formatDisplayDate(invoice.invoice_date)}</div>
                           </div>
                         </div>
                       </td>
                       <td>{invoice.client_name}</td>
-                      <td>{invoice.invoice_date}</td>
-                      <td>{invoice.due_date}</td>
+                      <td>{formatDisplayDate(invoice.invoice_date)}</td>
+                      <td>{formatDisplayDate(invoice.due_date)}</td>
                       <td className="amount-cell">{formatCurrency(invoice.total_amount)}</td>
                       <td>
                         <span className={`badge ${statusBadgeClass(invoice.status)}`}>
@@ -1164,13 +1178,13 @@ export default function InvoicesPage() {
                       <div style={{ fontSize: "11px", color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: "4px" }}>
                         Invoice Date
                       </div>
-                      <div style={{ fontWeight: 500 }}>{selectedInvoice.invoice_date}</div>
+                      <div style={{ fontWeight: 500 }}>{formatDisplayDate(selectedInvoice.invoice_date)}</div>
                     </div>
                     <div>
                       <div style={{ fontSize: "11px", color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: "4px" }}>
                         Due Date
                       </div>
-                      <div style={{ fontWeight: 500 }}>{selectedInvoice.due_date}</div>
+                      <div style={{ fontWeight: 500 }}>{formatDisplayDate(selectedInvoice.due_date)}</div>
                     </div>
                     <div>
                       <div style={{ fontSize: "11px", color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: "4px" }}>
@@ -1340,8 +1354,8 @@ export default function InvoicesPage() {
 
                     <div className="pdf-preview-summary-card">
                       <div className="pdf-preview-summary-label">Invoice details</div>
-                      <div className="pdf-preview-summary-meta">Invoice date: {pdfPreviewInvoice.invoice_date}</div>
-                      <div className="pdf-preview-summary-meta">Due date: {pdfPreviewInvoice.due_date}</div>
+                      <div className="pdf-preview-summary-meta">Invoice date: {formatDisplayDate(pdfPreviewInvoice.invoice_date)}</div>
+                      <div className="pdf-preview-summary-meta">Due date: {formatDisplayDate(pdfPreviewInvoice.due_date)}</div>
                       <div className="pdf-preview-summary-meta">Status: {formatInvoiceStatus(pdfPreviewInvoice.status)}</div>
                     </div>
                   </div>
@@ -1823,7 +1837,7 @@ export default function InvoicesPage() {
 
                     <div className="plan-summary-card">
                       <div className="plan-summary-label">Estimated final due date</div>
-                      <strong>{computedDueDate || "N/A"}</strong>
+                      <strong>{computedDueDate ? formatDisplayDate(computedDueDate) : "N/A"}</strong>
                     </div>
                   </div>
                 )}
