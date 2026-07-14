@@ -669,7 +669,7 @@ export default function ClientsPage() {
           </div>
           <div className="stat-card">
             <div className="stat-label">Outstanding</div>
-            <div className="stat-value">₱{outstandingTotal.toFixed(2)}</div>
+            <div className="stat-value">{formatCurrency(outstandingTotal)}</div>
           </div>
         </div>
 

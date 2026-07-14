@@ -32,7 +32,18 @@ export function formatInvoiceId(invoiceId) {
 }
 
 export function formatCurrency(amount) {
-  return `₱${amount.toLocaleString("en-PH", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+  const numericAmount = Number(amount) || 0;
+  return `₱${numericAmount.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+export function formatDisplayDate(dateISO) {
+  if (!dateISO) return "";
+  const date = new Date(`${dateISO}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return dateISO;
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const year = date.getFullYear();
+  return `${day}/${month}/${year}`;
 }
 
 export function matchesClientSearch(client, query) {

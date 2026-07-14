@@ -14,6 +14,7 @@ import { REMINDER_TEMPLATE, SEED_INVOICES } from "../data/mockInvoices";
 import {
   addDaysISO,
   formatCurrency,
+  formatDisplayDate,
   formatInvoiceId,
   getDisplayName,
   lineSubtotal,
@@ -79,16 +80,6 @@ function formatReminderTimestamp(reminder) {
     hour: "numeric",
     minute: "2-digit",
   }).format(new Date(value));
-}
-
-function formatDisplayDate(dateISO) {
-  if (!dateISO) return "";
-  const date = new Date(`${dateISO}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return dateISO;
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const year = date.getFullYear();
-  return `${day}/${month}/${year}`;
 }
 
 function formatOrganizationName(orgSlug) {
