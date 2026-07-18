@@ -91,7 +91,7 @@ const CUSTOMER_TABS = [
   { id: "Inactive", label: "Inactive" },
 ];
 
-const CLIENTS_PER_PAGE = 10;
+const CLIENTS_PER_PAGE = 7;
 
 export default function ClientsPage() {
   const { isSignedIn, orgId, getToken } = useAuth();

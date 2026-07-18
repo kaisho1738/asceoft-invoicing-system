@@ -53,7 +53,7 @@ const SERVICE_FREQUENCIES = [
   { value: "fixed", label: "Fixed" },
 ];
 
-const INVOICES_PER_PAGE = 10;
+const INVOICES_PER_PAGE = 7;
 
 function formatReminderLabel(reminderType) {
   if (reminderType === "automatic_7_days_before_due_date") {
