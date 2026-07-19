@@ -53,8 +53,15 @@ function getClientType(client) {
   return client.company_name?.trim() ? "Corporate" : "Individual";
 }
 
-function getClientStatus(client, invoiceClientIds) {
-  return invoiceClientIds.has(client.customer_id) ? "Active" : "Inactive";
+function getClientStatus(client, allInvoices) {
+  const twoYearsAgo = new Date();
+  twoYearsAgo.setFullYear(twoYearsAgo.getFullYear() - 2);
+  const clientInvoices = allInvoices.filter((inv) => inv.client_id === client.customer_id);
+  const hasCurrentInvoice = clientInvoices.some((inv) => inv.status !== "paid");
+  const hasRecentInvoice = clientInvoices.some(
+    (inv) => new Date(inv.created_at || inv.invoice_date || inv.date) >= twoYearsAgo
+  );
+  return hasCurrentInvoice || hasRecentInvoice ? "Active" : "Inactive";
 }
 
 const DOCUMENT_STATUS_LABELS = {
@@ -143,14 +150,12 @@ export default function ClientsPage() {
   }, []);
 
   const filteredClients = useMemo(() => {
-    const invoiceClientIds = new Set(organizationInvoices.map((invoice) => invoice.client_id));
-
     let visibleClients = clients;
     if (activeTab !== "all") {
       visibleClients = visibleClients.filter((client) => {
         if (activeTab === "Corporate") return getClientType(client) === "Corporate";
         if (activeTab === "Individual") return getClientType(client) === "Individual";
-        if (activeTab === "Inactive") return getClientStatus(client, invoiceClientIds) === "Inactive";
+        if (activeTab === "Inactive") return getClientStatus(client, organizationInvoices) === "Inactive";
         return true;
       });
     }
@@ -176,27 +181,22 @@ export default function ClientsPage() {
     setCurrentPage((page) => Math.min(page, totalClientPages));
   }, [totalClientPages]);
 
-  const invoiceClientIds = useMemo(
-    () => new Set(organizationInvoices.map((invoice) => invoice.client_id)),
-    [organizationInvoices],
-  );
-
   const tabCounts = useMemo(() => {
     return {
       all: clients.length,
       Corporate: clients.filter((client) => getClientType(client) === "Corporate").length,
       Individual: clients.filter((client) => getClientType(client) === "Individual").length,
-      Inactive: clients.filter((client) => getClientStatus(client, invoiceClientIds) === "Inactive").length,
+      Inactive: clients.filter((client) => getClientStatus(client, organizationInvoices) === "Inactive").length,
     };
-  }, [clients, invoiceClientIds]);
+  }, [clients, organizationInvoices]);
 
   const activeClientCount = useMemo(() => {
-    return clients.filter((client) => getClientStatus(client, invoiceClientIds) === "Active").length;
-  }, [clients, invoiceClientIds]);
+    return clients.filter((client) => getClientStatus(client, organizationInvoices) === "Active").length;
+  }, [clients, organizationInvoices]);
 
-  const outstandingTotal = useMemo(() => {
+  const overdueTotal = useMemo(() => {
     return organizationInvoices
-      .filter((invoice) => invoice.status !== "paid")
+      .filter((invoice) => invoice.status === "overdue")
       .reduce((total, invoice) => total + Number(invoice.total_amount || 0), 0);
   }, [organizationInvoices]);
 
@@ -668,8 +668,8 @@ export default function ClientsPage() {
             <div className="stat-value">{activeClientCount}</div>
           </div>
           <div className="stat-card">
-            <div className="stat-label">Outstanding</div>
-            <div className="stat-value">{formatCurrency(outstandingTotal)}</div>
+            <div className="stat-label">Overdue</div>
+            <div className="stat-value">{formatCurrency(overdueTotal)}</div>
           </div>
         </div>
 
@@ -703,9 +703,6 @@ export default function ClientsPage() {
             <table>
               <thead>
                 <tr>
-                  <th style={{ width: 36, paddingRight: 0 }}>
-                    <input type="checkbox" style={{ width: 14, height: 14 }} onClick={stopPropagation} readOnly />
-                  </th>
                   <th>Client</th>
                   <th>Type</th>
                   <th>Verification</th>
@@ -733,9 +730,6 @@ export default function ClientsPage() {
                         className={isSelected ? "selected" : ""}
                         onClick={() => handleManage(client)}
                       >
-                        <td style={{ paddingRight: 0 }}>
-                          <input type="checkbox" style={{ width: 14, height: 14 }} onClick={stopPropagation} readOnly />
-                        </td>
                         <td>
                           <div className="client-cell">
                             <div className={`client-avatar ${getAvatarClass(client.customer_id)}`}>
@@ -751,7 +745,7 @@ export default function ClientsPage() {
                         <td><span className={`badge ${getDocumentStatusBadgeClass(documentStatus)}`}>{getDocumentStatusLabel(documentStatus)}</span></td>
                         <td style={{ color: "var(--color-text-secondary)", fontSize: 12 }}>{client.email}</td>
                         <td className="amount-cell">{total != null ? formatCurrency(total) : "—"}</td>
-                        <td><span className={`badge ${getClientStatus(client, invoiceClientIds) === "Active" ? "badge-active" : "badge-inactive"}`}>{getClientStatus(client, invoiceClientIds)}</span></td>
+                        <td><span className={`badge ${getClientStatus(client, organizationInvoices) === "Active" ? "badge-active" : "badge-inactive"}`}>{getClientStatus(client, organizationInvoices)}</span></td>
                         <td>
                           <div className="action-dots">
                             <button type="button" className="action-btn" title="Invoice History" onClick={(event) => {

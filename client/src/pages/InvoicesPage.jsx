@@ -377,10 +377,10 @@ export default function InvoicesPage() {
     [invoices],
   );
 
-  const outstandingTotal = useMemo(
+  const overdueTotal = useMemo(
     () =>
       invoices
-        .filter((inv) => inv.status === "partial" || inv.status === "overdue")
+        .filter((inv) => inv.status === "overdue")
         .reduce((sum, inv) => sum + Number(inv.total_amount || 0), 0),
     [invoices],
   );
@@ -969,8 +969,8 @@ export default function InvoicesPage() {
             <div className="stat-value">{partialCount}</div>
           </div>
           <div className="stat-card">
-            <div className="stat-label">Outstanding</div>
-            <div className="stat-value">{formatCurrency(outstandingTotal)}</div>
+            <div className="stat-label">Overdue</div>
+            <div className="stat-value">{formatCurrency(overdueTotal)}</div>
           </div>
         </div>
 
