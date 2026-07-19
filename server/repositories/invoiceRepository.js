@@ -16,7 +16,8 @@ const INVOICE_SELECT = `
   invoiceitems (
     invoice_item_id,
     invoice_id,
-    product_id,
+    description,
+    item_type,
     quantity,
     unit_price,
     subtotal
@@ -59,16 +60,28 @@ export async function create(invoiceData) {
     const { data, error } = await supabase
         .from('invoices')
         .insert(invoiceFields)
-        .select(INVOICE_SELECT)
+        .select()
         .single();
 
     if (error) throw error;
 
     if (items.length) {
-        console.warn('Skipping invoice item insert on create because invoiceitems requires product_id in the current schema.');
+        const itemRows = items.map(item => ({
+            invoice_id: data.invoice_id,
+            description: item.description,
+            item_type: item.item_type || 'product',
+            quantity: item.quantity,
+            unit_price: item.unit_price,
+            subtotal: item.subtotal,
+        }));
+        const { error: itemError } = await supabase
+            .from('invoiceitems')
+            .insert(itemRows);
+        if (itemError) throw itemError;
     }
 
-    return data;
+    // Re-fetch with related data after inserting items
+    return findById(data.invoice_id);
 }
 
 export async function update(invoiceId, updates) {
@@ -77,7 +90,7 @@ export async function update(invoiceId, updates) {
         .from('invoices')
         .update(invoiceFields)
         .eq('invoice_id', invoiceId)
-        .select(INVOICE_SELECT)
+        .select()
         .single();
 
     if (error) throw error;
@@ -90,10 +103,22 @@ export async function update(invoiceId, updates) {
     if (deleteError) throw deleteError;
 
     if (items.length) {
-        console.warn('Skipping invoice item insert on update because invoiceitems requires product_id in the current schema.');
+        const itemRows = items.map(item => ({
+            invoice_id: invoiceId,
+            description: item.description,
+            item_type: item.item_type || 'product',
+            quantity: item.quantity,
+            unit_price: item.unit_price,
+            subtotal: item.subtotal,
+        }));
+        const { error: itemError } = await supabase
+            .from('invoiceitems')
+            .insert(itemRows);
+        if (itemError) throw itemError;
     }
 
-    return data;
+    // Re-fetch with related data after updating items
+    return findById(invoiceId);
 }
 
 export async function remove(invoiceId) {

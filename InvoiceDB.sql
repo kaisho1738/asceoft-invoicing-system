@@ -1,5 +1,4 @@
 -- CSSWENG INVOICING DATABASE
-
 -- ENUMS
 CREATE TYPE InvoiceStatus AS ENUM ('partial', 'paid', 'overdue', 'cancelled');
 CREATE TYPE ItemType AS ENUM ('product', 'service');
@@ -8,11 +7,9 @@ CREATE TYPE PaymentMethod AS ENUM ('cash', 'gcash', 'bank_transfer', 'card');
 CREATE TYPE Role AS ENUM ('admin', 'employee', 'client');
 CREATE TYPE ClientType AS ENUM ('individual', 'corporate');
 CREATE TYPE DocumentStatus AS ENUM ('pending', 'approved', 'rejected');
-
 -- ========
 -- TABLES
 -- ========
-
 -- Company
 CREATE TABLE company (
   company_id SERIAL PRIMARY KEY,
@@ -22,7 +19,6 @@ CREATE TABLE company (
   created_at TIMESTAMP DEFAULT now(),
   updated_at TIMESTAMP DEFAULT now()
 );
-
 -- Users (clerk_user_id for auth)
 CREATE TABLE users (
   user_id SERIAL PRIMARY KEY,
@@ -36,7 +32,6 @@ CREATE TABLE users (
   created_at TIMESTAMP DEFAULT now(),
   updated_at TIMESTAMP DEFAULT now()
 );
-
 -- Client
 CREATE TABLE client (
   client_id SERIAL PRIMARY KEY,
@@ -48,7 +43,6 @@ CREATE TABLE client (
   created_at TIMESTAMP DEFAULT now(),
   updated_at TIMESTAMP DEFAULT now()
 );
-
 -- ContactPersons
 CREATE TABLE contactpersons (
   contact_person_id SERIAL PRIMARY KEY,
@@ -59,7 +53,6 @@ CREATE TABLE contactpersons (
   phone_number VARCHAR,
   is_primary BOOLEAN DEFAULT false
 );
-
 -- BillingInformation
 CREATE TABLE billinginformation (
   billing_info_id SERIAL PRIMARY KEY,
@@ -68,7 +61,6 @@ CREATE TABLE billinginformation (
   billing_address VARCHAR,
   email VARCHAR
 );
-
 -- Products
 CREATE TABLE products (
   product_id SERIAL PRIMARY KEY,
@@ -81,7 +73,6 @@ CREATE TABLE products (
   created_at TIMESTAMP DEFAULT now(),
   updated_at TIMESTAMP DEFAULT now()
 );
-
 -- Invoices
 CREATE TABLE invoices (
   invoice_id SERIAL PRIMARY KEY,
@@ -96,17 +87,21 @@ CREATE TABLE invoices (
   created_by INT NOT NULL REFERENCES users(user_id),
   updated_by INT NOT NULL REFERENCES users(user_id)
 );
-
 -- InvoiceItems
 CREATE TABLE invoiceitems (
   invoice_item_id SERIAL PRIMARY KEY,
   invoice_id INT NOT NULL REFERENCES invoices(invoice_id) ON DELETE CASCADE,
-  product_id INT NOT NULL REFERENCES products(product_id),
+  product_id INT REFERENCES products(product_id),
+  description VARCHAR,
+  item_type ItemType DEFAULT 'product',
   quantity INT,
   unit_price DECIMAL,
   subtotal DECIMAL
 );
-
+-- Migration: add description and item_type to existing invoiceitems table
+-- ALTER TABLE invoiceitems ADD COLUMN description VARCHAR;
+-- ALTER TABLE invoiceitems ADD COLUMN item_type ItemType DEFAULT 'product';
+-- ALTER TABLE invoiceitems ALTER COLUMN product_id DROP NOT NULL;
 -- Payments
 CREATE TABLE payments (
   payment_id SERIAL PRIMARY KEY,
@@ -121,7 +116,6 @@ CREATE TABLE payments (
   created_at TIMESTAMP DEFAULT now(),
   updated_at TIMESTAMP DEFAULT now()
 );
-
 -- Reminders
 CREATE TABLE reminders (
   reminder_id SERIAL PRIMARY KEY,
@@ -132,7 +126,6 @@ CREATE TABLE reminders (
   recipient_email VARCHAR,
   created_at TIMESTAMP DEFAULT now()
 );
-
 -- ClientDocument
 CREATE TABLE clientdocument (
   document_id SERIAL PRIMARY KEY,
@@ -142,29 +135,28 @@ CREATE TABLE clientdocument (
   created_at TIMESTAMP DEFAULT now(),
   created_by INT NOT NULL REFERENCES users(user_id)
 );
-
 -- =============================
 -- Clerk Integration Functions
 -- =============================
-
 -- Get Clerk user ID from JWT
-CREATE OR REPLACE FUNCTION requesting_user_id()
-RETURNS TEXT AS $$
-  SELECT NULLIF(current_setting('request.jwt.claims', true)::json->>'sub', '')::text;
+CREATE OR REPLACE FUNCTION requesting_user_id() RETURNS TEXT AS $$
+SELECT NULLIF(
+    current_setting('request.jwt.claims', true)::json->>'sub',
+    ''
+  )::text;
 $$ LANGUAGE sql STABLE;
-
 -- Get current user's company_id
-CREATE OR REPLACE FUNCTION get_user_company_id()
-RETURNS INT LANGUAGE sql STABLE AS $$
-  SELECT company_id FROM users WHERE clerk_user_id = requesting_user_id();
+CREATE OR REPLACE FUNCTION get_user_company_id() RETURNS INT LANGUAGE sql STABLE AS $$
+SELECT company_id
+FROM users
+WHERE clerk_user_id = requesting_user_id();
 $$;
-
 -- Get current user's role
-CREATE OR REPLACE FUNCTION get_user_role()
-RETURNS Role LANGUAGE sql STABLE AS $$
-  SELECT user_role FROM users WHERE clerk_user_id = requesting_user_id();
+CREATE OR REPLACE FUNCTION get_user_role() RETURNS Role LANGUAGE sql STABLE AS $$
+SELECT user_role
+FROM users
+WHERE clerk_user_id = requesting_user_id();
 $$;
-
 -- =====
 -- RLS
 -- =====
@@ -179,83 +171,104 @@ ALTER TABLE invoiceitems ENABLE ROW LEVEL SECURITY;
 ALTER TABLE payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE reminders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE clientdocument ENABLE ROW LEVEL SECURITY;
-
 -- ==============
 -- RLS Policies
 -- ==============
-
 -- Company
 DROP POLICY IF EXISTS "Company users can view own company" ON company;
-CREATE POLICY "Company users can view own company" ON company
-  FOR SELECT USING (company_id = get_user_company_id());
-
+CREATE POLICY "Company users can view own company" ON company FOR
+SELECT USING (company_id = get_user_company_id());
 DROP POLICY IF EXISTS "Company users can update own company" ON company;
-CREATE POLICY "Company users can update own company" ON company
-  FOR UPDATE USING (company_id = get_user_company_id());
-
+CREATE POLICY "Company users can update own company" ON company FOR
+UPDATE USING (company_id = get_user_company_id());
 -- Users
 DROP POLICY IF EXISTS "Users can view same company users" ON users;
-CREATE POLICY "Users can view same company users" ON users
-  FOR SELECT USING (company_id = get_user_company_id());
-
+CREATE POLICY "Users can view same company users" ON users FOR
+SELECT USING (company_id = get_user_company_id());
 DROP POLICY IF EXISTS "Users can update own record" ON users;
-CREATE POLICY "Users can update own record" ON users
-  FOR UPDATE USING (clerk_user_id = requesting_user_id());
-
+CREATE POLICY "Users can update own record" ON users FOR
+UPDATE USING (clerk_user_id = requesting_user_id());
 -- Client
 DROP POLICY IF EXISTS "Company users can manage clients" ON client;
-CREATE POLICY "Company users can manage clients" ON client
-  USING (company_id = get_user_company_id());
-
+CREATE POLICY "Company users can manage clients" ON client USING (company_id = get_user_company_id());
 -- BillingInformation
 DROP POLICY IF EXISTS "Company users can manage billing info" ON billinginformation;
-CREATE POLICY "Company users can manage billing info" ON billinginformation
-  USING (client_id IN (SELECT client_id FROM client WHERE company_id = get_user_company_id()));
-
+CREATE POLICY "Company users can manage billing info" ON billinginformation USING (
+  client_id IN (
+    SELECT client_id
+    FROM client
+    WHERE company_id = get_user_company_id()
+  )
+);
 -- ContactPersons
 DROP POLICY IF EXISTS "Company users can manage contact persons" ON contactpersons;
-CREATE POLICY "Company users can manage contact persons" ON contactpersons
-  USING (client_id IN (SELECT client_id FROM client WHERE company_id = get_user_company_id()));
-
+CREATE POLICY "Company users can manage contact persons" ON contactpersons USING (
+  client_id IN (
+    SELECT client_id
+    FROM client
+    WHERE company_id = get_user_company_id()
+  )
+);
 -- ClientDocument
 DROP POLICY IF EXISTS "Company users can manage client docs" ON clientdocument;
-CREATE POLICY "Company users can manage client docs" ON clientdocument
-  USING (client_id IN (SELECT client_id FROM client WHERE company_id = get_user_company_id()));
-
+CREATE POLICY "Company users can manage client docs" ON clientdocument USING (
+  client_id IN (
+    SELECT client_id
+    FROM client
+    WHERE company_id = get_user_company_id()
+  )
+);
 -- Products
 DROP POLICY IF EXISTS "Company users can manage products" ON products;
-CREATE POLICY "Company users can manage products" ON products
-  USING (company_id = get_user_company_id());
-
+CREATE POLICY "Company users can manage products" ON products USING (company_id = get_user_company_id());
 -- Invoices
 DROP POLICY IF EXISTS "Company users can manage invoices" ON invoices;
-CREATE POLICY "Company users can manage invoices" ON invoices
-  USING (client_id IN (SELECT client_id FROM client WHERE company_id = get_user_company_id()));
-
+CREATE POLICY "Company users can manage invoices" ON invoices USING (
+  client_id IN (
+    SELECT client_id
+    FROM client
+    WHERE company_id = get_user_company_id()
+  )
+);
 -- InvoiceItems
 DROP POLICY IF EXISTS "Company users can manage invoice items" ON invoiceitems;
-CREATE POLICY "Company users can manage invoice items" ON invoiceitems
-  USING (invoice_id IN (
-    SELECT invoice_id FROM invoices 
-    WHERE client_id IN (SELECT client_id FROM client WHERE company_id = get_user_company_id())
-  ));
-
+CREATE POLICY "Company users can manage invoice items" ON invoiceitems USING (
+  invoice_id IN (
+    SELECT invoice_id
+    FROM invoices
+    WHERE client_id IN (
+        SELECT client_id
+        FROM client
+        WHERE company_id = get_user_company_id()
+      )
+  )
+);
 -- Payments
 DROP POLICY IF EXISTS "Company users can manage payments" ON payments;
-CREATE POLICY "Company users can manage payments" ON payments
-  USING (invoice_id IN (
-    SELECT invoice_id FROM invoices 
-    WHERE client_id IN (SELECT client_id FROM client WHERE company_id = get_user_company_id())
-  ));
-
+CREATE POLICY "Company users can manage payments" ON payments USING (
+  invoice_id IN (
+    SELECT invoice_id
+    FROM invoices
+    WHERE client_id IN (
+        SELECT client_id
+        FROM client
+        WHERE company_id = get_user_company_id()
+      )
+  )
+);
 -- Reminders
 DROP POLICY IF EXISTS "Company users can manage reminders" ON reminders;
-CREATE POLICY "Company users can manage reminders" ON reminders
-  USING (invoice_id IN (
-    SELECT invoice_id FROM invoices 
-    WHERE client_id IN (SELECT client_id FROM client WHERE company_id = get_user_company_id())
-  ));
-
+CREATE POLICY "Company users can manage reminders" ON reminders USING (
+  invoice_id IN (
+    SELECT invoice_id
+    FROM invoices
+    WHERE client_id IN (
+        SELECT client_id
+        FROM client
+        WHERE company_id = get_user_company_id()
+      )
+  )
+);
 -- ==========
 -- Indexing
 -- ==========

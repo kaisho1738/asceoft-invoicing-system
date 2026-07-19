@@ -14,7 +14,7 @@ function serializeInvoice(invoice) {
     const sourceItems = invoice.items || invoice.invoiceitems || [];
     const items = sourceItems.map((item, index) => ({
         ...item,
-        description: item.description || item.product_id ? `Item ${index + 1}` : '',
+        description: item.description || `Item ${index + 1}`,
     }));
 
     return {
