@@ -1,5 +1,7 @@
 import supabase from '../supabase.js';
 import * as invoiceRepo from '../repositories/invoiceRepository.js';
+import * as reminderRepo from '../repositories/reminderRepository.js';
+import * as reminderService from './reminderService.js';
 
 /*
 Service functions for invoice ops.
@@ -7,7 +9,7 @@ Handles verfications/requirements before calling repository functions.
 Shapes data returned from repositories to match format expected by frontend.
 */
 
-function serializeInvoice(invoice) {
+function serializeInvoice(invoice, { hasReminders = false } = {}) {
     const client = invoice.client || {};
     const contact = client.contactpersons?.[0] || {};
     const billing = client.billinginformation?.[0] || {};
@@ -24,11 +26,35 @@ function serializeInvoice(invoice) {
         invoice_date: invoice.invoice_date,
         due_date: invoice.due_date,
         total_amount: invoice.total_amount,
-        status: invoice.status,
+        status: getDisplayInvoiceStatus(invoice, hasReminders),
+        void_reason: invoice.void_reason || '',
+        voided_at: invoice.voided_at || null,
         items,
         client_name: client.client_type === 'corporate' ? client.display_name || '' : `${contact.first_name || ''} ${contact.last_name || ''}`.trim(),
         client_email: billing.email || contact.email || '',
     };
+}
+
+function getDisplayInvoiceStatus(invoice, hasReminders) {
+    const storedStatus = normalizeStoredStatus(invoice.status);
+
+    if (storedStatus === 'voided') {
+        return 'voided';
+    }
+
+    if (!hasReminders) {
+        return 'not sent';
+    }
+
+    if (storedStatus === 'paid') {
+        return 'paid';
+    }
+
+    if (invoice.due_date && isDateBefore(invoice.due_date, todayISO())) {
+        return 'overdue';
+    }
+
+    return storedStatus || 'partial';
 }
 
 function normalizeInvoiceItems(items = []) {
@@ -60,20 +86,28 @@ function normalizeInvoiceItems(items = []) {
         });
 }
 
-function normalizeStatus(status, dueDate) {
+function normalizeStatus(status) {
     if (!status) return 'partial';
     const statusMap = {
         'pending': 'partial',
         'partial': 'partial',
         'paid': 'paid',
-        'overdue': 'overdue',
-        'cancelled': 'cancelled',
+        'not sent': 'partial',
+        'voided': 'voided',
+        'cancelled': 'voided',
+        'overdue': 'partial',
     };
     const normalized = String(status).trim().toLowerCase();
-    if (dueDate && isDateBefore(dueDate, todayISO())) {
-        return 'overdue';
-    }
     return statusMap[normalized] || 'partial';
+}
+
+function normalizeStoredStatus(status) {
+    if (!status) return 'partial';
+    const normalized = String(status).trim().toLowerCase();
+    if (normalized === 'cancelled') return 'voided';
+    if (normalized === 'not sent') return 'partial';
+    if (normalized === 'overdue') return 'partial';
+    return normalized;
 }
 
 function isDateBefore(leftDate, rightDate) {
@@ -95,7 +129,9 @@ export function normalizeInvoicePayload(body, { companyId, userId, internalUserI
         invoice_date: body.invoice_date || null,
         due_date: body.due_date || null,
         total_amount: totalAmount,
-        status: normalizeStatus(body.status, body.due_date),
+        status: normalizeStatus(body.status),
+        void_reason: body.void_reason || null,
+        voided_at: body.voided_at || null,
         created_by: internalUserId,
         updated_by: internalUserId,
         items: normalizedItems,
@@ -105,7 +141,14 @@ export function normalizeInvoicePayload(body, { companyId, userId, internalUserI
 export async function getInvoices(userId) {
     const companyId = await getUserCompanyId(userId);
     const invoices = await invoiceRepo.findAllByCompanyId(companyId);
-    return invoices.map(serializeInvoice).sort((a, b) => b.invoice_id - a.invoice_id);
+    const reminders = await Promise.all(
+        invoices.map(async (invoice) => ({
+            invoice_id: invoice.invoice_id,
+            hasReminders: (await reminderRepo.findByInvoiceId(invoice.invoice_id)).length > 0,
+        })),
+    );
+    const reminderLookup = new Map(reminders.map((entry) => [entry.invoice_id, entry.hasReminders]));
+    return invoices.map((invoice) => serializeInvoice(invoice, { hasReminders: reminderLookup.get(invoice.invoice_id) || false })).sort((a, b) => b.invoice_id - a.invoice_id);
 }
 
 export async function getClientInvoices(userId, clientId) {
@@ -122,7 +165,14 @@ export async function getClientInvoices(userId, clientId) {
     }
 
     const invoices = await invoiceRepo.findByClientId(clientId);
-    return invoices.map(serializeInvoice).sort((a, b) => b.invoice_id - a.invoice_id);
+    const reminders = await Promise.all(
+        invoices.map(async (invoice) => ({
+            invoice_id: invoice.invoice_id,
+            hasReminders: (await reminderRepo.findByInvoiceId(invoice.invoice_id)).length > 0,
+        })),
+    );
+    const reminderLookup = new Map(reminders.map((entry) => [entry.invoice_id, entry.hasReminders]));
+    return invoices.map((invoice) => serializeInvoice(invoice, { hasReminders: reminderLookup.get(invoice.invoice_id) || false })).sort((a, b) => b.invoice_id - a.invoice_id);
 }
 
 export async function createInvoice(userId, body) {
@@ -130,7 +180,14 @@ export async function createInvoice(userId, body) {
     const internalUserId = await getUserInternalId(userId);
     const invoicePayload = normalizeInvoicePayload(body, { companyId, userId, internalUserId });
     const invoice = await invoiceRepo.create(invoicePayload);
-    return serializeInvoice({ ...invoice, items: invoicePayload.items });
+
+    const immediateReminderRequested = Boolean(body.send_reminder_immediately || body.sendReminderImmediately);
+    if (immediateReminderRequested) {
+        const reminderPayload = reminderService.normalizeReminderPayload({ reminder_type: 'send_now' }, invoice);
+        await reminderRepo.create(reminderPayload);
+    }
+
+    return serializeInvoice({ ...invoice, items: invoicePayload.items }, { hasReminders: immediateReminderRequested });
 }
 
 export async function updateInvoice(userId, invoiceId, body) {
@@ -141,10 +198,15 @@ export async function updateInvoice(userId, invoiceId, body) {
         throw Object.assign(new Error('Invoice not found'), { statusCode: 404 });
     }
 
+    const hasReminders = (await reminderRepo.findByInvoiceId(invoiceId)).length > 0;
+    if (getDisplayInvoiceStatus(existingInvoice, hasReminders) !== 'not sent') {
+        throw Object.assign(new Error('Only not sent invoices can be edited'), { statusCode: 409 });
+    }
+
     const internalUserId = await getUserInternalId(userId);
     const invoicePayload = normalizeInvoicePayload(body, { companyId, userId, internalUserId });
     const invoice = await invoiceRepo.update(invoiceId, invoicePayload);
-    return serializeInvoice({ ...invoice, items: invoicePayload.items });
+    return serializeInvoice({ ...invoice, items: invoicePayload.items }, { hasReminders: false });
 }
 
 export async function deleteInvoice(userId, invoiceId) {
@@ -155,8 +217,68 @@ export async function deleteInvoice(userId, invoiceId) {
         throw Object.assign(new Error('Invoice not found'), { statusCode: 404 });
     }
 
+    const hasReminders = (await reminderRepo.findByInvoiceId(invoiceId)).length > 0;
+    if (getDisplayInvoiceStatus(existingInvoice, hasReminders) !== 'not sent') {
+        throw Object.assign(new Error('Only not sent invoices can be deleted'), { statusCode: 409 });
+    }
+
     await invoiceRepo.remove(invoiceId);
     return { invoice_id: invoiceId };
+}
+
+export async function voidInvoice(userId, invoiceId, body = {}) {
+    const companyId = await getUserCompanyId(userId);
+    const existingInvoice = await invoiceRepo.findById(invoiceId);
+
+    if (!existingInvoice || existingInvoice.company_id !== companyId) {
+        throw Object.assign(new Error('Invoice not found'), { statusCode: 404 });
+    }
+
+    const hasReminders = (await reminderRepo.findByInvoiceId(invoiceId)).length > 0;
+    const displayStatus = getDisplayInvoiceStatus(existingInvoice, hasReminders);
+
+    if (displayStatus === 'voided') {
+        throw Object.assign(new Error('Invoice is already voided'), { statusCode: 409 });
+    }
+
+    if (displayStatus === 'paid') {
+        throw Object.assign(new Error('Paid invoices cannot be voided'), { statusCode: 409 });
+    }
+
+    const internalUserId = await getUserInternalId(userId);
+    const voidReason = String(body.void_reason || body.voidReason || '').trim();
+    const invoiceItems = existingInvoice.items || existingInvoice.invoiceitems || [];
+
+    const voidedInvoice = await invoiceRepo.update(invoiceId, {
+        client_id: existingInvoice.client_id,
+        company_id: existingInvoice.company_id,
+        invoice_date: existingInvoice.invoice_date,
+        due_date: existingInvoice.due_date,
+        total_amount: existingInvoice.total_amount,
+        status: 'voided',
+        void_reason: voidReason,
+        voided_at: new Date().toISOString(),
+        created_by: existingInvoice.created_by,
+        updated_by: internalUserId,
+        items: invoiceItems,
+    });
+
+    const replacementInvoice = await invoiceRepo.create({
+        client_id: existingInvoice.client_id,
+        company_id: existingInvoice.company_id,
+        invoice_date: existingInvoice.invoice_date,
+        due_date: existingInvoice.due_date,
+        total_amount: existingInvoice.total_amount,
+        status: 'partial',
+        created_by: internalUserId,
+        updated_by: internalUserId,
+        items: invoiceItems,
+    });
+
+    return {
+        voided_invoice: serializeInvoice({ ...voidedInvoice, items: invoiceItems }, { hasReminders }),
+        replacement_invoice: serializeInvoice({ ...replacementInvoice, items: invoiceItems }, { hasReminders: false }),
+    };
 }
 
 async function getInvoiceById(userId, invoiceId) {

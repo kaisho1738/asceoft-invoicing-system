@@ -73,6 +73,27 @@ router.delete('/:invoiceId', requireAuth(), async (req, res) => {
     }
 });
 
+// POST /api/invoices/:invoiceId/void
+router.post('/:invoiceId/void', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const invoiceId = Number(req.params.invoiceId);
+        if (Number.isNaN(invoiceId)) {
+            return res.status(400).json({ message: 'Invalid invoice id' });
+        }
+
+        const result = await invoiceService.voidInvoice(userId, invoiceId, req.body);
+        res.json(result);
+    } catch (err) {
+        console.error('POST /api/invoices/:invoiceId/void error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
 // GET /api/invoices/:invoiceId/reminders
 router.get('/:invoiceId/reminders', requireAuth(), async (req, res) => {
     try {

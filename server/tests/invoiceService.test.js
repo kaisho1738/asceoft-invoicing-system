@@ -25,7 +25,45 @@ test('normalizeInvoicePayload maps frontend invoice data into database fields', 
   assert.equal(payload.updated_by, 19);
   assert.equal(payload.status, 'partial');
   assert.deepEqual(payload.items, [
-    { description: 'Design', quantity: 2, unit_price: 50, subtotal: 100 },
-    { description: 'Hosting', quantity: 1, unit_price: 25.5, subtotal: 25.5 },
+    {
+      item_type: 'product',
+      description: 'Design',
+      quantity: 2,
+      unit_price: 50,
+      frequency: '',
+      rate: 0,
+      total_number: null,
+      additional_charges: [],
+      subtotal: 100,
+    },
+    {
+      item_type: 'product',
+      description: 'Hosting',
+      quantity: 1,
+      unit_price: 25.5,
+      frequency: '',
+      rate: 0,
+      total_number: null,
+      additional_charges: [],
+      subtotal: 25.5,
+    },
   ]);
+});
+
+test('normalizeInvoicePayload preserves voided invoices and ignores overdue selection', () => {
+  const payload = normalizeInvoicePayload(
+    {
+      customer_id: 42,
+      invoice_date: '2026-07-01',
+      due_date: '2026-07-31',
+      total_amount: 125.5,
+      status: 'overdue',
+      void_reason: 'Duplicate invoice',
+      items: [{ description: 'Design', quantity: 2, unit_price: 50, subtotal: 100 }],
+    },
+    { companyId: 7, userId: 19, internalUserId: 19 },
+  );
+
+  assert.equal(payload.status, 'partial');
+  assert.equal(payload.void_reason, 'Duplicate invoice');
 });
