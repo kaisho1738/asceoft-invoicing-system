@@ -4,7 +4,6 @@ import {
   fetchClients,
   fetchAllInvoices,
   createInvoice,
-  updateInvoice,
   deleteInvoice,
   voidInvoice,
   fetchInvoiceReminders,
@@ -300,10 +299,6 @@ function formatInvoiceStatus(status) {
   return status || "Partial";
 }
 
-function canEditInvoice(invoice) {
-  return invoice?.status === "not sent";
-}
-
 function canVoidInvoice(invoice) {
   return invoice && invoice.status !== "voided" && invoice.status !== "paid";
 }
@@ -348,8 +343,6 @@ export default function InvoicesPage() {
   // Details Modal States
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
-  const [editingInvoiceId, setEditingInvoiceId] = useState(null);
-  const [invoiceStatus, setInvoiceStatus] = useState("partial");
   const refreshMessageTimer = useRef(null);
 
   useEffect(() => {
@@ -432,8 +425,7 @@ export default function InvoicesPage() {
     return installmentRemainingAmount / duration;
   }, [paymentPlan, installmentDuration, installmentRemainingAmount]);
 
-  const canEditSelectedInvoice = !editingInvoiceId || canEditInvoice(selectedInvoice);
-  const canVoidSelectedInvoice = Boolean(editingInvoiceId && selectedInvoice && canVoidInvoice(selectedInvoice));
+  const canVoidSelectedInvoice = false;
 
   const computedDueDate = useMemo(
     () => getPaymentPlanDueDate({
@@ -519,10 +511,7 @@ export default function InvoicesPage() {
     setInstallmentDownpaymentType("flat");
     setInstallmentDownpaymentValue("");
     setInstallmentDuration(1);
-    setInvoiceStatus("partial");
-    setEditingInvoiceId(null);
     setSendReminderImmediately(false);
-    setVoidReason("");
   }
 
   function openCreateModal() {
@@ -796,24 +785,14 @@ export default function InvoicesPage() {
         invoice_date: invoiceDate,
         due_date: dueDate,
         total_amount: total,
-        status: editingInvoiceId ? invoiceStatus : getEffectiveInvoiceStatus("partial"),
+        status: getEffectiveInvoiceStatus("partial"),
         items: validItems,
-        send_reminder_immediately: !editingInvoiceId && sendReminderImmediately,
+        send_reminder_immediately: sendReminderImmediately,
       };
 
-      if (editingInvoiceId) {
-        const updated = await updateInvoice(token, editingInvoiceId, payload);
-        setInvoices((prev) => prev.map(inv => inv.invoice_id === editingInvoiceId ? updated : inv));
-        // If the details modal is showing the same invoice, update it as well
-        if (selectedInvoice && selectedInvoice.invoice_id === editingInvoiceId) {
-          setSelectedInvoice(updated);
-        }
-        setMessage("Invoice updated successfully");
-      } else {
-        const created = await createInvoice(token, payload);
-        setInvoices((prev) => [created, ...prev]);
-        setMessage("Invoice created successfully");
-      }
+      const created = await createInvoice(token, payload);
+      setInvoices((prev) => [created, ...prev]);
+      setMessage("Invoice created successfully");
 
       setError("");
       closeModal();
@@ -913,39 +892,6 @@ export default function InvoicesPage() {
   function closeDetailsModal() {
     setSelectedInvoice(null);
     setDetailsModalOpen(false);
-  }
-
-  function openEditModal(invoice) {
-    if (!invoice) return;
-
-    setSelectedInvoice(invoice);
-    setSelectedClientId(String(invoice.customer_id ?? invoice.client_id ?? ""));
-    setInvoiceDate(invoice.invoice_date);
-    setDueDate(invoice.due_date);
-    setInvoiceStatus(invoice.status === "not sent" ? "partial" : invoice.status);
-    setEditingInvoiceId(invoice.invoice_id);
-    setPaymentPlan("buy_now_pay_later");
-    setBuyNowDueMode("manual");
-    setBuyNowDueOffset("after 7 days");
-    setInstallmentDownpaymentType("flat");
-    setInstallmentDownpaymentValue("");
-    setInstallmentDuration(1);
-    setSendReminderImmediately(false);
-    setVoidReason(invoice.void_reason || "");
-
-    const itemsCopy = (invoice.items || []).map(cloneLineItemForEdit);
-    setLineItems(itemsCopy.length > 0 ? itemsCopy : [createLineItem()]);
-
-    setDetailsModalOpen(false);
-    setModalOpen(true);
-  }
-
-  function handleEditClick() {
-    if (selectedInvoice && selectedInvoice.status === "voided") {
-      setError("Voided invoices cannot be edited");
-      return;
-    }
-    openEditModal(selectedInvoice);
   }
 
   async function handleDeleteInvoice(invoice) {
@@ -1113,18 +1059,6 @@ export default function InvoicesPage() {
                       <td>
                         <Show when={(has) => has({ role: "org:admin" })}>
                           <div className="action-dots">
-                            <button
-                              type="button"
-                              className="action-btn"
-                              title="Edit Invoice"
-                              disabled={invoice.status === "voided"}
-                              onClick={(e) => {
-                                stopPropagation(e);
-                                openEditModal(invoice);
-                              }}
-                            >
-                              <i className="ti ti-edit" />
-                            </button>
                             <button
                               type="button"
                               className="action-btn"
@@ -1375,11 +1309,6 @@ export default function InvoicesPage() {
               <button type="button" className="btn btn-ghost" onClick={closeDetailsModal}>
                 Close
               </button>
-              <Show when={(has) => has({ role: "org:admin" })}>
-                <button type="button" className="btn btn-primary" onClick={handleEditClick} disabled={selectedInvoice?.status === "voided"}>
-                  <i className="ti ti-edit" /> Edit Invoice
-                </button>
-              </Show>
             </div>
           </div>
         </div>
@@ -1524,11 +1453,11 @@ export default function InvoicesPage() {
         </div>
       </div>
 
-      {/* Create / Edit Invoice Modal Overlay */}
+      {/* Create Invoice Modal Overlay */}
       <div className={`modal-overlay${modalOpen ? " open" : ""}`} onClick={handleModalOverlayClick}>
         <div className="modal invoice-form-create-modal">
           <div className="modal-header">
-            <h2>{editingInvoiceId ? `Edit Invoice — ${formatInvoiceId(editingInvoiceId)}` : "Create Invoice"}</h2>
+            <h2>Create Invoice</h2>
             <button type="button" className="panel-close" onClick={closeModal}>
               <i className="ti ti-x" style={{ fontSize: 15 }} />
             </button>
@@ -1544,7 +1473,6 @@ export default function InvoicesPage() {
                     value={selectedClientId}
                     onChange={(e) => setSelectedClientId(e.target.value)}
                     required
-                    disabled={editingInvoiceId && !canEditSelectedInvoice}
                   >
                     <option value="">Select client...</option>
                     {clients.map((client) => (
@@ -1561,7 +1489,6 @@ export default function InvoicesPage() {
                     type="date"
                     value={invoiceDate}
                     onChange={(e) => setInvoiceDate(e.target.value)}
-                    disabled={editingInvoiceId && !canEditSelectedInvoice}
                   />
                 </div>
               </div>
@@ -1581,7 +1508,6 @@ export default function InvoicesPage() {
                         className="action-btn"
                         title="Remove row"
                         onClick={() => removeLineItem(index)}
-                        disabled={editingInvoiceId && !canEditSelectedInvoice}
                       >
                         <i className="ti ti-trash" />
                       </button>
@@ -1594,7 +1520,6 @@ export default function InvoicesPage() {
                           id={`item_type_${index}`}
                           value={item.item_type}
                           onChange={(e) => updateLineItem(index, "item_type", e.target.value)}
-                              disabled={editingInvoiceId && !canEditSelectedInvoice}
                         >
                           {ITEM_TYPES.map((option) => (
                             <option key={option.value} value={option.value}>
@@ -1612,7 +1537,6 @@ export default function InvoicesPage() {
                           placeholder="Item description"
                           value={item.description}
                           onChange={(e) => updateLineItem(index, "description", e.target.value)}
-                            disabled={editingInvoiceId && !canEditSelectedInvoice}
                         />
                       </div>
 
@@ -1624,7 +1548,6 @@ export default function InvoicesPage() {
                               id={`item_frequency_${index}`}
                               value={item.frequency}
                               onChange={(e) => updateLineItem(index, "frequency", e.target.value)}
-                              disabled={editingInvoiceId && !canEditSelectedInvoice}
                             >
                               {SERVICE_FREQUENCIES.map((option) => (
                                 <option key={option.value} value={option.value}>
@@ -1640,11 +1563,10 @@ export default function InvoicesPage() {
                               id={`item_rate_${index}`}
                               type="number"
                               min="0"
-                              max="999999999" //999k rate limit
+                              max="999999999"
                               step="0.01"
                               value={item.rate}
                               onChange={(e) => updateLineItem(index, "rate", clampNumber(e.target.value, 0, 999999999))}
-                                disabled={editingInvoiceId && !canEditSelectedInvoice}
                             />
                           </div>
 
@@ -1659,7 +1581,7 @@ export default function InvoicesPage() {
                               placeholder={item.frequency === "fixed" ? "N/A" : "0"}
                               value={item.frequency === "fixed" ? "" : item.total_number}
                               onChange={(e) => updateLineItem(index, "total_number", clampNumber(e.target.value, 0, 999))}
-                              disabled={item.frequency === "fixed" || (editingInvoiceId && !canEditSelectedInvoice)}
+                              disabled={item.frequency === "fixed"}
                             />
                           </div>
 
@@ -1675,7 +1597,6 @@ export default function InvoicesPage() {
                                 type="button"
                                 className="btn btn-ghost service-charge-add"
                                 onClick={() => addAdditionalCharge(index)}
-                                disabled={editingInvoiceId && !canEditSelectedInvoice}
                               >
                                 <i className="ti ti-plus" /> Add charge
                               </button>
@@ -1693,7 +1614,6 @@ export default function InvoicesPage() {
                                       onChange={(e) =>
                                         updateAdditionalCharge(index, chargeIndex, "name", e.target.value)
                                       }
-                                      disabled={editingInvoiceId && !canEditSelectedInvoice}
                                     />
                                   </div>
                                   <div className="form-group">
@@ -1707,7 +1627,6 @@ export default function InvoicesPage() {
                                       onChange={(e) =>
                                         updateAdditionalCharge(index, chargeIndex, "quantity", clampNumber(e.target.value, 0, 999))
                                       }
-                                      disabled={editingInvoiceId && !canEditSelectedInvoice}
                                     />
                                   </div>
                                   <div className="form-group">
@@ -1721,7 +1640,6 @@ export default function InvoicesPage() {
                                       onChange={(e) =>
                                         updateAdditionalCharge(index, chargeIndex, "price", clampNumber(e.target.value, 0, 999999999))
                                       }
-                                      disabled={editingInvoiceId && !canEditSelectedInvoice}
                                     />
                                   </div>
                                   <div className="service-charge-total amount-cell">
@@ -1732,7 +1650,6 @@ export default function InvoicesPage() {
                                     className="action-btn"
                                     title="Remove additional charge"
                                     onClick={() => removeAdditionalCharge(index, chargeIndex)}
-                                    disabled={editingInvoiceId && !canEditSelectedInvoice}
                                   >
                                     <i className="ti ti-trash" />
                                   </button>
@@ -1756,7 +1673,6 @@ export default function InvoicesPage() {
                               step="1"
                               value={item.quantity}
                               onChange={(e) => updateLineItem(index, "quantity", clampNumber(e.target.value, 0, 999))}
-                              disabled={editingInvoiceId && !canEditSelectedInvoice}
                             />
                           </div>
                           <div className="form-group">
@@ -1769,7 +1685,6 @@ export default function InvoicesPage() {
                               step="0.01"
                               value={item.unit_price}
                               onChange={(e) => updateLineItem(index, "unit_price", clampNumber(e.target.value, 0, 999999999))}
-                              disabled={editingInvoiceId && !canEditSelectedInvoice}
                             />
                           </div>
                         </>
@@ -1783,7 +1698,7 @@ export default function InvoicesPage() {
                   </div>
                 ))}
               </div>
-              <button type="button" className="btn btn-ghost line-items-add" onClick={addLineItem} disabled={editingInvoiceId && !canEditSelectedInvoice}>
+              <button type="button" className="btn btn-ghost line-items-add" onClick={addLineItem}>
                 <i className="ti ti-plus" /> Add line item
               </button>
               <div className="plan-card">
@@ -1793,7 +1708,6 @@ export default function InvoicesPage() {
                     id="payment_plan"
                     value={paymentPlan}
                     onChange={(e) => handlePaymentPlanChange(e.target.value)}
-                    disabled={editingInvoiceId && !canEditSelectedInvoice}
                   >
                     <option value="buy_now_pay_later">Buy now, pay later</option>
                     <option value="pay_as_you_order">Pay-as-you-order</option>
@@ -1811,7 +1725,6 @@ export default function InvoicesPage() {
                           type="button"
                           className={`segmented-option${buyNowDueMode === "manual" ? " active" : ""}`}
                           onClick={() => setBuyNowDueMode("manual")}
-                            disabled={editingInvoiceId && !canEditSelectedInvoice}
                         >
                           Manual
                         </button>
@@ -1828,7 +1741,6 @@ export default function InvoicesPage() {
                               installmentDuration,
                             }) || dueDate);
                           }}
-                            disabled={editingInvoiceId && !canEditSelectedInvoice}
                         >
                           Automatic
                         </button>
@@ -1851,7 +1763,6 @@ export default function InvoicesPage() {
                               installmentDuration,
                             }) || dueDate);
                           }}
-                          disabled={editingInvoiceId && !canEditSelectedInvoice}
                         >
                           <option value="after 7 days">After 7 days</option>
                           <option value="after 30 days">After 30 days</option>
@@ -1873,7 +1784,6 @@ export default function InvoicesPage() {
                         id="installment_downpayment_type"
                         value={installmentDownpaymentType}
                         onChange={(e) => setInstallmentDownpaymentType(e.target.value)}
-                        disabled={editingInvoiceId && !canEditSelectedInvoice}
                       >
                         <option value="flat">Flat amount</option>
                         <option value="percentage">Percentage</option>
@@ -1894,7 +1804,6 @@ export default function InvoicesPage() {
                           const max = installmentDownpaymentType === "percentage" ? 100 : 999999999;
                           setInstallmentDownpaymentValue(clampNumber(e.target.value, 0, max));
                         }}
-                        disabled={editingInvoiceId && !canEditSelectedInvoice}
                       />
                     </div>
 
@@ -1917,7 +1826,6 @@ export default function InvoicesPage() {
                             installmentDuration: nextDuration,
                           }) || dueDate);
                         }}
-                        disabled={editingInvoiceId && !canEditSelectedInvoice}
                       />
                     </div>
 
@@ -1946,36 +1854,20 @@ export default function InvoicesPage() {
                       type="date"
                       value={paymentPlan === "buy_now_pay_later" && buyNowDueMode === "manual" ? dueDate : (computedDueDate || dueDate)}
                       onChange={(e) => setDueDate(e.target.value)}
-                      disabled={(editingInvoiceId && !canEditSelectedInvoice) || paymentPlan === "pay_as_you_order" || isInstallmentPlan(paymentPlan) || (paymentPlan === "buy_now_pay_later" && buyNowDueMode === "automatic")}
+                      disabled={paymentPlan === "pay_as_you_order" || isInstallmentPlan(paymentPlan) || (paymentPlan === "buy_now_pay_later" && buyNowDueMode === "automatic")}
                     />
                   </div>
 
-                  {!editingInvoiceId && (
-                    <div className="form-group" style={{ display: "flex", alignItems: "end" }}>
-                      <label style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: 0 }}>
-                        <input
-                          type="checkbox"
-                          checked={sendReminderImmediately}
-                          onChange={(e) => setSendReminderImmediately(e.target.checked)}
-                        />
-                        <span>Send reminder immediately</span>
-                      </label>
-                    </div>
-                  )}
-
-                  {editingInvoiceId && canEditSelectedInvoice && (
-                    <div className="form-group">
-                      <label htmlFor="invoice_status">Status</label>
-                      <select
-                        id="invoice_status"
-                        value={invoiceStatus}
-                        onChange={(e) => setInvoiceStatus(e.target.value)}
-                      >
-                        <option value="partial">Partial</option>
-                        <option value="paid">Paid</option>
-                      </select>
-                    </div>
-                  )}
+                  <div className="form-group" style={{ display: "flex", alignItems: "end" }}>
+                    <label style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={sendReminderImmediately}
+                        onChange={(e) => setSendReminderImmediately(e.target.checked)}
+                      />
+                      <span>Send reminder immediately</span>
+                    </label>
+                  </div>
                 </div>
 
                 {canVoidSelectedInvoice && (
@@ -2013,7 +1905,7 @@ export default function InvoicesPage() {
               </div>
               <div className="modal-footer-actions">
                 <button type="button" className="btn btn-ghost" onClick={closeModal}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={editingInvoiceId && !canEditSelectedInvoice}>
+                <button type="submit" className="btn btn-primary">
                   <i className="ti ti-check" /> Save Invoice
                 </button>
               </div>

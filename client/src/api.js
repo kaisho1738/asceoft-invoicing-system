@@ -99,18 +99,6 @@ export async function createInvoice(token, invoiceData) {
   return handleResponse(response);
 }
 
-export async function updateInvoice(token, invoiceId, invoiceData) {
-  const response = await fetch(`${API_BASE}/invoices/${invoiceId}`, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`
-    },
-    body: JSON.stringify(invoiceData)
-  });
-  return handleResponse(response);
-}
-
 export async function deleteInvoice(token, invoiceId) {
   const response = await fetch(`${API_BASE}/invoices/${invoiceId}`, {
     method: 'DELETE',

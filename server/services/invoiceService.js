@@ -190,25 +190,6 @@ export async function createInvoice(userId, body) {
     return serializeInvoice({ ...invoice, items: invoicePayload.items }, { hasReminders: immediateReminderRequested });
 }
 
-export async function updateInvoice(userId, invoiceId, body) {
-    const companyId = await getUserCompanyId(userId);
-    const existingInvoice = await invoiceRepo.findById(invoiceId);
-
-    if (!existingInvoice || existingInvoice.company_id !== companyId) {
-        throw Object.assign(new Error('Invoice not found'), { statusCode: 404 });
-    }
-
-    const hasReminders = (await reminderRepo.findByInvoiceId(invoiceId)).length > 0;
-    if (getDisplayInvoiceStatus(existingInvoice, hasReminders) !== 'not sent') {
-        throw Object.assign(new Error('Only not sent invoices can be edited'), { statusCode: 409 });
-    }
-
-    const internalUserId = await getUserInternalId(userId);
-    const invoicePayload = normalizeInvoicePayload(body, { companyId, userId, internalUserId });
-    const invoice = await invoiceRepo.update(invoiceId, invoicePayload);
-    return serializeInvoice({ ...invoice, items: invoicePayload.items }, { hasReminders: false });
-}
-
 export async function deleteInvoice(userId, invoiceId) {
     const companyId = await getUserCompanyId(userId);
     const existingInvoice = await invoiceRepo.findById(invoiceId);
