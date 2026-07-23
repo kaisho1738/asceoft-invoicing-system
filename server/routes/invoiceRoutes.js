@@ -41,6 +41,22 @@ router.post('/', requireAuth(), async (req, res) => {
     }
 });
 
+// PUT /api/invoices/:invoiceId
+router.put('/:invoiceId', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const invoice = await invoiceService.updateInvoice(userId, Number(req.params.invoiceId), req.body);
+        res.json(invoice);
+    } catch (err) {
+        console.error('PUT /api/invoices/:invoiceId error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
 // DELETE /api/invoices/:invoiceId
 router.delete('/:invoiceId', requireAuth(), async (req, res) => {
     try {

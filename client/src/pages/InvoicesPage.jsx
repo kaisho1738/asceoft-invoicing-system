@@ -284,7 +284,7 @@ function statusBadgeClass(status) {
   if (status === "paid") return "badge-paid";
   if (status === "overdue") return "badge-overdue";
   if (status === "partial") return "badge-pending";
-  if (status === "not sent") return "badge-pending";
+  if (status === "not sent") return "badge-not-sent";
   if (status === "voided") return "badge-ind";
   return "badge-ind";
 }
