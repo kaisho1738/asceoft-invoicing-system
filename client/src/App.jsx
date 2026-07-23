@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { UserButton, useAuth, SignIn, SignUp } from "./auth";
 import ClientsPage from "./pages/ClientsPage";
 import InvoicesPage from "./pages/InvoicesPage";
+import InvoiceBuilderPage from "./pages/InvoiceBuilderPage";
 
 function OrgRequiredShell({ orgSlug }) {
   return (
@@ -40,6 +41,7 @@ function AuthenticatedApp() {
     <Routes>
       <Route path="/" element={<ClientsPage />} />
       <Route path="/invoices" element={<InvoicesPage />} />
+      <Route path="/invoice-builder" element={<InvoiceBuilderPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

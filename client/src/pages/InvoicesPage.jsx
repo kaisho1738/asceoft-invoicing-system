@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Show, useAuth } from "../auth";
 import {
   fetchClients,
@@ -297,6 +298,8 @@ function formatInvoiceStatus(status) {
 
 export default function InvoicesPage() {
   const { isSignedIn, orgId, orgSlug, getToken } = useAuth();
+  const navigate = useNavigate();
+  const isPrintAction = useRef(false);
   const [clients, setClients] = useState([]);
   const [invoices, setInvoices] = useState([]);
   const [error, setError] = useState("");
@@ -775,6 +778,7 @@ export default function InvoicesPage() {
         items: validItems
       };
 
+      let targetInvoice = null;
       if (editingInvoiceId) {
         const updated = await updateInvoice(token, editingInvoiceId, payload);
         setInvoices((prev) => prev.map(inv => inv.invoice_id === editingInvoiceId ? updated : inv));
@@ -782,24 +786,30 @@ export default function InvoicesPage() {
         if (selectedInvoice && selectedInvoice.invoice_id === editingInvoiceId) {
           setSelectedInvoice(updated);
         }
+        targetInvoice = updated;
         setMessage("Invoice updated successfully");
       } else {
         const created = await createInvoice(token, payload);
         setInvoices((prev) => [created, ...prev]);
+        targetInvoice = created;
         setMessage("Invoice created successfully");
       }
 
       setError("");
       closeModal();
+      if (isPrintAction.current) {
+        isPrintAction.current = false;
+        const invId = targetInvoice?.invoice_id;
+        navigate(invId ? `/invoice-builder?id=${invId}` : "/invoice-builder", { state: { invoice: targetInvoice } });
+      }
     } catch (err) {
       setError(err.message);
     }
   }
 
   function openPdfPreviewMenu(invoice) {
-    setPdfPreviewInvoice(invoice);
-    setPdfPreviewOpen(true);
-    setError("");
+    const invId = invoice?.invoice_id;
+    navigate(invId ? `/invoice-builder?id=${invId}` : "/invoice-builder", { state: { invoice } });
   }
 
   function closePdfPreviewMenu() {
@@ -1869,9 +1879,14 @@ export default function InvoicesPage() {
               </div>
               <div className="modal-footer-actions">
                 <button type="button" className="btn btn-ghost" onClick={closeModal}>Cancel</button>
-                <button type="submit" className="btn btn-primary">
+                <button type="submit" className="btn btn-primary" onClick={() => { isPrintAction.current = false; }}>
                   <i className="ti ti-check" /> Save Invoice
                 </button>
+                {!editingInvoiceId && (
+                  <button type="submit" className="btn" onClick={() => { isPrintAction.current = true; }} style={{ background: "#EAF3DE", color: "#2A6E1A", border: "1px solid #C3E0BE" }}>
+                    <i className="ti ti-printer" /> Save & Print
+                  </button>
+                )}
               </div>
             </div>
           </form>

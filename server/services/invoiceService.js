@@ -11,6 +11,7 @@ function serializeInvoice(invoice) {
     const client = invoice.client || {};
     const contact = client.contactpersons?.[0] || {};
     const billing = client.billinginformation?.[0] || {};
+    const company = invoice.company || {};
     const sourceItems = invoice.items || invoice.invoiceitems || [];
     const items = sourceItems.map((item, index) => ({
         ...item,
@@ -28,6 +29,17 @@ function serializeInvoice(invoice) {
         items,
         client_name: client.client_type === 'corporate' ? client.display_name || '' : `${contact.first_name || ''} ${contact.last_name || ''}`.trim(),
         client_email: billing.email || contact.email || '',
+        company: {
+            legal_name: company.legal_name || '',
+            tin: company.tin || '',
+            company_logo: company.company_logo || '',
+        },
+        client: {
+            client_type: client.client_type,
+            display_name: client.display_name,
+            contactpersons: client.contactpersons,
+            billinginformation: client.billinginformation,
+        },
     };
 }
 
@@ -159,12 +171,12 @@ export async function deleteInvoice(userId, invoiceId) {
     return { invoice_id: invoiceId };
 }
 
-async function getInvoiceById(userId, invoiceId) {
+export async function getInvoiceById(userId, invoiceId) {
     const companyId = await getUserCompanyId(userId);
     const invoice = await invoiceRepo.findById(invoiceId);
 
     if (!invoice || invoice.company_id !== companyId) {
-        return null;
+        throw Object.assign(new Error('Invoice not found'), { statusCode: 404 });
     }
 
     return serializeInvoice(invoice);

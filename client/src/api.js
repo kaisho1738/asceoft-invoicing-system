@@ -87,6 +87,13 @@ export async function fetchAllInvoices(token) {
   return handleResponse(response);
 }
 
+export async function fetchInvoiceById(token, invoiceId) {
+  const response = await fetch(`${API_BASE}/invoices/${invoiceId}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(response);
+}
+
 export async function createInvoice(token, invoiceData) {
   const response = await fetch(`${API_BASE}/invoices`, {
     method: 'POST',
