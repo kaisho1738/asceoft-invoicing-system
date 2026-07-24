@@ -121,70 +121,6 @@ function serviceTotalLabel(frequency) {
   return unit ? `Total number of ${unit}` : "Total number of";
 }
 
-//Updated to provide date exactly as inputted
-function addToISODate(dateISO, { days = 0, months = 0, years = 0 } = {}) {
-  const date = new Date(`${dateISO}T00:00:00`);
-  date.setDate(date.getDate() + days);
-  date.setMonth(date.getMonth() + months);
-  date.setFullYear(date.getFullYear() + years);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function getInstallmentUnit(paymentPlan) {
-  if (paymentPlan === "weekly_installment") return "weeks";
-  if (paymentPlan === "monthly_installment") return "months";
-  if (paymentPlan === "annual_installment") return "years";
-  return "";
-}
-
-function getPaymentPlanLabel(paymentPlan) {
-  if (paymentPlan === "buy_now_pay_later") return "Buy now, pay later";
-  if (paymentPlan === "pay_as_you_order") return "Pay-as-you-order";
-  if (paymentPlan === "weekly_installment") return "Weekly installment";
-  if (paymentPlan === "monthly_installment") return "Monthly installment";
-  if (paymentPlan === "annual_installment") return "Annual installment";
-  return "";
-}
-
-function isInstallmentPlan(paymentPlan) {
-  return paymentPlan === "weekly_installment" || paymentPlan === "monthly_installment" || paymentPlan === "annual_installment";
-}
-
-function getPaymentPlanDueDate({ paymentPlan, invoiceDate, buyNowDueMode, buyNowDueOffset, installmentDuration }) {
-  if (!invoiceDate) return "";
-
-  if (paymentPlan === "pay_as_you_order") {
-    return invoiceDate;
-  }
-
-  if (paymentPlan === "buy_now_pay_later") {
-    if (buyNowDueMode === "automatic") {
-      return buyNowDueOffset === "after 30 days"
-        ? addToISODate(invoiceDate, { days: 30 })
-        : addToISODate(invoiceDate, { days: 7 });
-    }
-
-    return null;
-  }
-
-  if (paymentPlan === "weekly_installment") {
-    return addToISODate(invoiceDate, { days: Number(installmentDuration || 0) * 7 });
-  }
-
-  if (paymentPlan === "monthly_installment") {
-    return addToISODate(invoiceDate, { months: Number(installmentDuration || 0) });
-  }
-
-  if (paymentPlan === "annual_installment") {
-    return addToISODate(invoiceDate, { years: Number(installmentDuration || 0) });
-  }
-
-  return null;
-}
-
 function isServiceItem(item) {
   return item.item_type === "service";
 }
@@ -332,12 +268,6 @@ export default function InvoicesPage() {
   const [invoiceDate, setInvoiceDate] = useState(todayISO());
   const [dueDate, setDueDate] = useState(addDaysISO(30));
   const [lineItems, setLineItems] = useState([createLineItem()]);
-  const [paymentPlan, setPaymentPlan] = useState("buy_now_pay_later");
-  const [buyNowDueMode, setBuyNowDueMode] = useState("manual");
-  const [buyNowDueOffset, setBuyNowDueOffset] = useState("after 7 days");
-  const [installmentDownpaymentType, setInstallmentDownpaymentType] = useState("flat");
-  const [installmentDownpaymentValue, setInstallmentDownpaymentValue] = useState("");
-  const [installmentDuration, setInstallmentDuration] = useState(1);
   const [sendReminderImmediately, setSendReminderImmediately] = useState(false);
   const [voidReason, setVoidReason] = useState("");
   const [voidActionLoading, setVoidActionLoading] = useState(false);
@@ -409,40 +339,7 @@ export default function InvoicesPage() {
 
   const companyDisplayName = useMemo(() => formatOrganizationName(orgSlug), [orgSlug]);
 
-  const installmentDownpaymentAmount = useMemo(() => {
-    if (!isInstallmentPlan(paymentPlan)) return 0;
-    const rawValue = Number(installmentDownpaymentValue || 0);
-    if (installmentDownpaymentType === "percentage") {
-      return (invoiceTotal * rawValue) / 100;
-    }
-    return rawValue;
-  }, [paymentPlan, installmentDownpaymentType, installmentDownpaymentValue, invoiceTotal]);
-
-  const installmentRemainingAmount = useMemo(
-    () => Math.max(invoiceTotal - installmentDownpaymentAmount, 0),
-    [invoiceTotal, installmentDownpaymentAmount],
-  );
-
-  const installmentPerPaymentAmount = useMemo(() => {
-    const duration = Number(installmentDuration || 0);
-    if (!duration || !isInstallmentPlan(paymentPlan)) return 0;
-    return installmentRemainingAmount / duration;
-  }, [paymentPlan, installmentDuration, installmentRemainingAmount]);
-
   const canEditSelectedInvoice = !editingInvoiceId || canEditInvoice(selectedInvoice);
-
-  const computedDueDate = useMemo(
-    () => getPaymentPlanDueDate({
-      paymentPlan,
-      invoiceDate,
-      buyNowDueMode,
-      buyNowDueOffset,
-      installmentDuration,
-    }),
-    [paymentPlan, invoiceDate, buyNowDueMode, buyNowDueOffset, installmentDuration],
-  );
-
-  const paymentPlanUnit = getInstallmentUnit(paymentPlan);
 
   async function loadData() {
     try {
@@ -486,35 +383,11 @@ export default function InvoicesPage() {
     };
   }, [message]);
 
-  useEffect(() => {
-    if (paymentPlan === "buy_now_pay_later") {
-      if (buyNowDueMode === "automatic") {
-        setDueDate(computedDueDate || dueDate);
-      }
-      return;
-    }
-
-    if (paymentPlan === "pay_as_you_order") {
-      setDueDate(invoiceDate);
-      return;
-    }
-
-    if (isInstallmentPlan(paymentPlan)) {
-      setDueDate(computedDueDate || dueDate);
-    }
-  }, [paymentPlan, buyNowDueMode, computedDueDate, invoiceDate]);
-
   function resetCreateForm() {
     setSelectedClientId("");
     setInvoiceDate(todayISO());
     setDueDate(addDaysISO(30));
     setLineItems([createLineItem()]);
-    setPaymentPlan("buy_now_pay_later");
-    setBuyNowDueMode("manual");
-    setBuyNowDueOffset("after 7 days");
-    setInstallmentDownpaymentType("flat");
-    setInstallmentDownpaymentValue("");
-    setInstallmentDuration(1);
     setInvoiceStatus("partial");
     setEditingInvoiceId(null);
     setSendReminderImmediately(false);
@@ -610,36 +483,6 @@ export default function InvoicesPage() {
   function getEffectiveInvoiceStatus(baseStatus) {
     if (baseStatus === "paid") return "paid";
     return dueDate && dueDate < todayISO() ? "overdue" : baseStatus;
-  }
-
-  function handlePaymentPlanChange(value) {
-    setPaymentPlan(value);
-
-    if (value === "pay_as_you_order") {
-      setDueDate(invoiceDate);
-      return;
-    }
-
-    if (isInstallmentPlan(value)) {
-      setDueDate(getPaymentPlanDueDate({
-        paymentPlan: value,
-        invoiceDate,
-        buyNowDueMode,
-        buyNowDueOffset,
-        installmentDuration,
-      }) || dueDate);
-      return;
-    }
-
-    if (value === "buy_now_pay_later" && buyNowDueMode === "automatic") {
-      setDueDate(getPaymentPlanDueDate({
-        paymentPlan: value,
-        invoiceDate,
-        buyNowDueMode,
-        buyNowDueOffset,
-        installmentDuration,
-      }) || dueDate);
-    }
   }
 
   function updateAdditionalCharge(lineIndex, chargeIndex, field, value) {
@@ -755,30 +598,6 @@ export default function InvoicesPage() {
     if (validItems.length === 0) {
       setError("Add at least one line item with a description");
       return;
-    }
-
-    if (paymentPlan === "buy_now_pay_later" && buyNowDueMode === "manual" && !dueDate) {
-      setError("Set a due date for buy now, pay later invoices");
-      return;
-    }
-
-    if (isInstallmentPlan(paymentPlan)) {
-      const duration = Number(installmentDuration || 0);
-      if (duration <= 0) {
-        setError("Set an installment duration greater than zero");
-        return;
-      }
-
-      if (installmentDownpaymentType === "percentage") {
-        const percentage = Number(installmentDownpaymentValue || 0);
-        if (percentage < 0 || percentage > 100) {
-          setError("Percentage downpayment must be between 0 and 100");
-          return;
-        }
-      } else if (Number(installmentDownpaymentValue || 0) < 0) {
-        setError("Flat downpayment cannot be negative");
-        return;
-      }
     }
 
     const total = validItems.reduce((sum, item) => sum + item.subtotal, 0);
@@ -920,12 +739,6 @@ export default function InvoicesPage() {
     setDueDate(invoice.due_date);
     setInvoiceStatus(invoice.status === "not sent" ? "partial" : invoice.status);
     setEditingInvoiceId(invoice.invoice_id);
-    setPaymentPlan("buy_now_pay_later");
-    setBuyNowDueMode("manual");
-    setBuyNowDueOffset("after 7 days");
-    setInstallmentDownpaymentType("flat");
-    setInstallmentDownpaymentValue("");
-    setInstallmentDuration(1);
     setSendReminderImmediately(false);
     setVoidReason(invoice.void_reason || "");
 
@@ -1657,7 +1470,7 @@ export default function InvoicesPage() {
                           id={`item_type_${index}`}
                           value={item.item_type}
                           onChange={(e) => updateLineItem(index, "item_type", e.target.value)}
-                              disabled={editingInvoiceId && !canEditSelectedInvoice}
+                          disabled={editingInvoiceId && !canEditSelectedInvoice}
                         >
                           {ITEM_TYPES.map((option) => (
                             <option key={option.value} value={option.value}>
@@ -1675,7 +1488,7 @@ export default function InvoicesPage() {
                           placeholder="Item description"
                           value={item.description}
                           onChange={(e) => updateLineItem(index, "description", e.target.value)}
-                            disabled={editingInvoiceId && !canEditSelectedInvoice}
+                          disabled={editingInvoiceId && !canEditSelectedInvoice}
                         />
                       </div>
 
@@ -1707,7 +1520,7 @@ export default function InvoicesPage() {
                               step="0.01"
                               value={item.rate}
                               onChange={(e) => updateLineItem(index, "rate", clampNumber(e.target.value, 0, 999999999))}
-                                disabled={editingInvoiceId && !canEditSelectedInvoice}
+                              disabled={editingInvoiceId && !canEditSelectedInvoice}
                             />
                           </div>
 
@@ -1849,167 +1662,16 @@ export default function InvoicesPage() {
               <button type="button" className="btn btn-ghost line-items-add" onClick={addLineItem} disabled={editingInvoiceId && !canEditSelectedInvoice}>
                 <i className="ti ti-plus" /> Add line item
               </button>
-              <div className="plan-card">
-                <div className="form-group plan-select-group">
-                  <label htmlFor="payment_plan">Payment Plan</label>
-                  <select
-                    id="payment_plan"
-                    value={paymentPlan}
-                    onChange={(e) => handlePaymentPlanChange(e.target.value)}
-                    disabled={editingInvoiceId && !canEditSelectedInvoice}
-                  >
-                    <option value="buy_now_pay_later">Buy now, pay later</option>
-                    <option value="pay_as_you_order">Pay-as-you-order</option>
-                    <option value="weekly_installment">Weekly installment</option>
-                    <option value="monthly_installment">Monthly installment</option>
-                    <option value="annual_installment">Annual installment</option>
-                  </select>
-                </div>
-                {paymentPlan === "buy_now_pay_later" && (
-                  <div className="plan-subgrid">
-                    <div className="form-group">
-                      <label>Due Date Mode</label>
-                      <div className="segmented-control">
-                        <button
-                          type="button"
-                          className={`segmented-option${buyNowDueMode === "manual" ? " active" : ""}`}
-                          onClick={() => setBuyNowDueMode("manual")}
-                            disabled={editingInvoiceId && !canEditSelectedInvoice}
-                        >
-                          Manual
-                        </button>
-                        <button
-                          type="button"
-                          className={`segmented-option${buyNowDueMode === "automatic" ? " active" : ""}`}
-                          onClick={() => {
-                            setBuyNowDueMode("automatic");
-                            setDueDate(getPaymentPlanDueDate({
-                              paymentPlan,
-                              invoiceDate,
-                              buyNowDueMode: "automatic",
-                              buyNowDueOffset,
-                              installmentDuration,
-                            }) || dueDate);
-                          }}
-                            disabled={editingInvoiceId && !canEditSelectedInvoice}
-                        >
-                          Automatic
-                        </button>
-                      </div>
-                    </div>
-
-                    {buyNowDueMode === "automatic" && (
-                      <div className="form-group">
-                        <label htmlFor="buy_now_due_offset">Automatic Due Date</label>
-                        <select
-                          id="buy_now_due_offset"
-                          value={buyNowDueOffset}
-                          onChange={(e) => {
-                            setBuyNowDueOffset(e.target.value);
-                            setDueDate(getPaymentPlanDueDate({
-                              paymentPlan,
-                              invoiceDate,
-                              buyNowDueMode: "automatic",
-                              buyNowDueOffset: e.target.value,
-                              installmentDuration,
-                            }) || dueDate);
-                          }}
-                          disabled={editingInvoiceId && !canEditSelectedInvoice}
-                        >
-                          <option value="after 7 days">After 7 days</option>
-                          <option value="after 30 days">After 30 days</option>
-                        </select>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {paymentPlan === "pay_as_you_order" && (
-                  <div className="plan-hint">Due date is locked to the invoice date.</div>
-                )}
-
-                {isInstallmentPlan(paymentPlan) && (
-                  <div className="plan-subgrid plan-installment-grid">
-                    <div className="form-group">
-                      <label htmlFor="installment_downpayment_type">Downpayment Type</label>
-                      <select
-                        id="installment_downpayment_type"
-                        value={installmentDownpaymentType}
-                        onChange={(e) => setInstallmentDownpaymentType(e.target.value)}
-                        disabled={editingInvoiceId && !canEditSelectedInvoice}
-                      >
-                        <option value="flat">Flat amount</option>
-                        <option value="percentage">Percentage</option>
-                      </select>
-                    </div>
-
-                    <div className="form-group">
-                      <label htmlFor="installment_downpayment_value">Downpayment</label>
-                      <input
-                        id="installment_downpayment_value"
-                        type="number"
-                        min="0"
-                        max={installmentDownpaymentType === "percentage" ? 100 : 999999999}
-                        step="0.01"
-                        placeholder={installmentDownpaymentType === "percentage" ? "% of total" : "₱0.00"}
-                        value={installmentDownpaymentValue}
-                        onChange={(e) => {
-                          const max = installmentDownpaymentType === "percentage" ? 100 : 999999999;
-                          setInstallmentDownpaymentValue(clampNumber(e.target.value, 0, max));
-                        }}
-                        disabled={editingInvoiceId && !canEditSelectedInvoice}
-                      />
-                    </div>
-
-                    <div className="form-group">
-                      <label htmlFor="installment_duration">Installment Duration ({paymentPlanUnit})</label>
-                      <input
-                        id="installment_duration"
-                        type="number"
-                        min="1"
-                        step="1"
-                        value={installmentDuration}
-                        onChange={(e) => {
-                          const nextDuration = clampNumber(e.target.value, 1, 999)
-                          setInstallmentDuration(nextDuration);
-                          setDueDate(getPaymentPlanDueDate({
-                            paymentPlan,
-                            invoiceDate,
-                            buyNowDueMode,
-                            buyNowDueOffset,
-                            installmentDuration: nextDuration,
-                          }) || dueDate);
-                        }}
-                        disabled={editingInvoiceId && !canEditSelectedInvoice}
-                      />
-                    </div>
-
-                    <div className="plan-summary-card">
-                      <div className="plan-summary-label">Total installment duration</div>
-                      <strong>{installmentDuration || 0} {paymentPlanUnit || ""}</strong>
-                    </div>
-
-                    <div className="plan-summary-card">
-                      <div className="plan-summary-label">Total due per installment</div>
-                      <strong className="amount-cell">{formatCurrency(installmentPerPaymentAmount)}</strong>
-                    </div>
-
-                    <div className="plan-summary-card">
-                      <div className="plan-summary-label">Estimated final due date</div>
-                      <strong>{computedDueDate ? formatDisplayDate(computedDueDate) : "N/A"}</strong>
-                    </div>
-                  </div>
-                )}
-
-                <div className="plan-subgrid plan-due-row">
-                  <div className="form-group">
+              <div className="due-date-section">
+                <div className="due-date-row-inline">
+                  <div className="form-group" style={{ minWidth: 240 }}>
                     <label htmlFor="due_date">Due Date</label>
                     <input
                       id="due_date"
                       type="date"
-                      value={paymentPlan === "buy_now_pay_later" && buyNowDueMode === "manual" ? dueDate : (computedDueDate || dueDate)}
+                      value={dueDate}
                       onChange={(e) => setDueDate(e.target.value)}
-                      disabled={(editingInvoiceId && !canEditSelectedInvoice) || paymentPlan === "pay_as_you_order" || isInstallmentPlan(paymentPlan) || (paymentPlan === "buy_now_pay_later" && buyNowDueMode === "automatic")}
+                      disabled={editingInvoiceId && !canEditSelectedInvoice}
                     />
                   </div>
 
