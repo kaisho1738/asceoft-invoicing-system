@@ -25,14 +25,12 @@ export function appAuthMiddleware(req, res, next) {
         const mw = clerkMiddleware();
         return mw(req, res, () => {
             const auth = clerkGetAuth(req);
-            console.log(`[Auth] userId=${auth.userId}, orgId=${auth.orgId}`);
             next();
         });
     }
 
     console.warn('CLERK_PUBLISHABLE_KEY is missing. Running in local demo auth mode.');
     req.auth = localAuth;
-    console.log(`[Auth] userId=${req.auth.userId}, orgId=${req.auth.orgId}`);
     next();
 }
 

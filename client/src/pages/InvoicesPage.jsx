@@ -10,7 +10,7 @@ import {
   createInvoiceReminder,
 } from "../api";
 import AppShell from "../components/AppShell";
-import { REMINDER_TEMPLATE, SEED_INVOICES } from "../data/mockInvoices";
+import { SEED_INVOICES } from "../data/mockInvoices";
 import {
   addDaysISO,
   formatCurrency,
@@ -668,11 +668,17 @@ export default function InvoicesPage() {
   async function openReminderMenu(invoice, event) {
     const triggerRect = event.currentTarget.getBoundingClientRect();
     const menuWidth = 420;
-    const left = Math.min(
-      Math.max(triggerRect.right - menuWidth, 12),
-      window.innerWidth - menuWidth - 12,
-    );
-    const top = Math.min(triggerRect.bottom + 10, window.innerHeight - 24);
+    const menuMaxHeight = 520;
+    const gap = 10;
+
+    // Position to the left of the trigger if there's room, otherwise to the right
+    const spaceLeft = triggerRect.left;
+    const left = spaceLeft >= menuWidth
+      ? Math.max(gap, triggerRect.left - menuWidth - gap)
+      : triggerRect.right + gap;
+
+    // Vertically align top with the trigger, clamped so the menu stays in viewport
+    const top = Math.max(gap, Math.min(triggerRect.top, window.innerHeight - menuMaxHeight - gap));
 
     setReminderInvoice(invoice);
     setReminderMenuPosition({ top, left });
@@ -818,14 +824,6 @@ export default function InvoicesPage() {
   const topbarActions = (
     <div className="topbar-hint">Invoice records</div>
   );
-
-  const reminderText = reminderInvoice
-    ? REMINDER_TEMPLATE({
-      invoiceLabel: formatInvoiceId(reminderInvoice.invoice_id),
-      amountLabel: formatCurrency(reminderInvoice.total_amount),
-      due_date: reminderInvoice.due_date,
-    })
-    : "";
 
   return (
     <AppShell
@@ -1792,10 +1790,6 @@ export default function InvoicesPage() {
                 </div>
               </div>
 
-              <div className="reminder-menu-preview">
-                <div className="reminder-menu-section-label">Reminder preview</div>
-                <div className="reminder-preview">{reminderText}</div>
-              </div>
             </div>
           </div>
         )}

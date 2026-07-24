@@ -705,11 +705,12 @@ tbody td {
   position: fixed;
   width: 420px;
   max-width: calc(100vw - 24px);
+  max-height: min(80vh, 520px);
   background: #fff;
   border-radius: 14px;
   border: 1px solid var(--color-border);
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.16);
-  overflow: hidden;
+  overflow-y: auto;
 }
 
 .reminder-menu-header {

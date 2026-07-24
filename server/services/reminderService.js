@@ -1,12 +1,12 @@
 import supabase from '../supabase.js';
 import * as invoiceRepo from '../repositories/invoiceRepository.js';
 import * as reminderRepo from '../repositories/reminderRepository.js';
+import { sendEmail } from '../config/email.js';
+import { invoiceReminder } from './emailTemplates.js';
 
 const REMINDER_TYPE_MAP = {
     send_now: 'send_now',
     manual: 'send_now',
-    automatic_7_days_before_due_date: 'automatic_7_days_before_due_date',
-    automatic_1_day_before_due_date: 'automatic_1_day_before_due_date',
 };
 
 function serializeReminder(reminder) {
@@ -32,6 +32,15 @@ function getInvoiceRecipientEmail(invoice) {
     return billing.email || contact.email || '';
 }
 
+function getInvoiceClientName(invoice) {
+    const client = invoice.client || {};
+    if (client.client_type === 'corporate') {
+        return client.display_name || '';
+    }
+    const contact = client.contactpersons?.[0] || {};
+    return `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || 'Valued Client';
+}
+
 async function getUserCompanyId(userId) {
     const { data: userData, error: userError } = await supabase
         .from('users')
@@ -46,6 +55,18 @@ async function getUserCompanyId(userId) {
     return userData.company_id;
 }
 
+async function getCompanyName(companyId) {
+    const { data, error } = await supabase
+        .from('company')
+        .select('legal_name')
+        .eq('company_id', companyId)
+        .single();
+    console.log('companyId:', companyId);
+    console.log('getCompanyName data:', data, 'error:', error);
+    if (error || !data) return 'Asceoft Invoicing';
+    return data.legal_name || 'Asceoft Invoicing';
+}
+
 async function getInvoiceForCompany(userId, invoiceId) {
     const companyId = await getUserCompanyId(userId);
     const invoice = await invoiceRepo.findById(invoiceId);
@@ -54,7 +75,26 @@ async function getInvoiceForCompany(userId, invoiceId) {
         throw Object.assign(new Error('Invoice not found'), { statusCode: 404 });
     }
 
-    return invoice;
+    return { invoice, companyId };
+}
+
+function formatInvoiceLabel(invoiceId) {
+    return `INV-${String(invoiceId).padStart(4, '0')}`;
+}
+
+function formatDisplayDate(dateISO) {
+    if (!dateISO) return '';
+    const date = new Date(`${dateISO}T00:00:00`);
+    if (Number.isNaN(date.getTime())) return dateISO;
+    const day = String(date.getDate()).padStart(2, '0');
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const year = date.getFullYear();
+    return `${month}/${day}/${year}`;
+}
+
+function formatCurrency(amount) {
+    const numericAmount = Number(amount) || 0;
+    return `₱${numericAmount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export function normalizeReminderPayload(body = {}, invoice) {
@@ -71,14 +111,45 @@ export function normalizeReminderPayload(body = {}, invoice) {
 }
 
 export async function getInvoiceReminders(userId, invoiceId) {
-    await getInvoiceForCompany(userId, invoiceId);
+    const { invoice } = await getInvoiceForCompany(userId, invoiceId);
     const reminders = await reminderRepo.findByInvoiceId(invoiceId);
     return reminders.map(serializeReminder);
 }
 
+export async function sendReminderEmail(invoice, companyId) {
+    const companyName = await getCompanyName(companyId);
+    const clientName = getInvoiceClientName(invoice);
+    const invoiceLabel = formatInvoiceLabel(invoice.invoice_id);
+    const amountLabel = formatCurrency(invoice.total_amount);
+    const dueDate = formatDisplayDate(invoice.due_date);
+    const recipientEmail = getInvoiceRecipientEmail(invoice);
+
+    if (!recipientEmail) {
+        console.warn(`No recipient email for invoice ${invoiceLabel}, skipping SMTP send`);
+        return;
+    }
+
+    try {
+        await sendEmail({
+            to: recipientEmail,
+            subject: `Payment Reminder — ${invoiceLabel}`,
+            html: invoiceReminder({ clientName, invoiceLabel, amountLabel, dueDate, companyName }),
+
+        });
+    } catch (err) {
+        console.error(`Email send failed for ${invoiceLabel} to ${recipientEmail}:`, err.message);
+    }
+}
+
 export async function createInvoiceReminder(userId, invoiceId, body) {
-    const invoice = await getInvoiceForCompany(userId, invoiceId);
+    const { invoice, companyId } = await getInvoiceForCompany(userId, invoiceId);
     const reminderPayload = normalizeReminderPayload(body, invoice);
     const reminder = await reminderRepo.create(reminderPayload);
-    return serializeReminder(reminder);
+    const serialized = serializeReminder(reminder);
+
+    if (reminderPayload.status === 'sent') {
+        await sendReminderEmail(invoice, companyId);
+    }
+
+    return serialized;
 }

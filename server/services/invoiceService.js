@@ -185,6 +185,9 @@ export async function createInvoice(userId, body) {
     if (immediateReminderRequested) {
         const reminderPayload = reminderService.normalizeReminderPayload({ reminder_type: 'send_now' }, invoice);
         await reminderRepo.create(reminderPayload);
+        reminderService.sendReminderEmail(invoice, companyId).catch((err) =>
+            console.error('Reminder email failed:', err.message),
+        );
     }
 
     return serializeInvoice({ ...invoice, items: invoicePayload.items }, { hasReminders: immediateReminderRequested });
