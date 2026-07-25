@@ -11,11 +11,16 @@ function fmt(n) {
 function getNormalizedInvoice(inv) {
   if (!inv) return null;
 
-  const idStr = inv.invoice_id
-    ? typeof inv.invoice_id === "string" && inv.invoice_id.startsWith("INV")
+  let idStr;
+  if (inv.invoice_id) {
+    idStr = typeof inv.invoice_id === "string" && inv.invoice_id.startsWith("INV")
       ? inv.invoice_id
-      : `INV-${String(inv.invoice_id).padStart(4, "0")}`
-    : inv.id || "INV-0000";
+      : `INV-${String(inv.invoice_id).padStart(4, "0")}`;
+  } else if (inv.id) {
+    idStr = inv.id;
+  } else {
+    throw new Error("Invoice ID not found");
+  }
 
   const rawItems = inv.items || inv.invoiceitems || [];
   const mappedItems = rawItems.map((item, idx) => {
@@ -334,7 +339,7 @@ function ClassicPaper({ invoice, footerNote }) {
    ───────────────────────────────────────────── */
 function FormalPaper({ invoice = {}, footerNote = '' }) {
   const {
-    id = 'INV-2026-0001',
+    id,
     company = {},
     client = {},
     items = [],
@@ -500,6 +505,7 @@ export default function InvoiceBuilderPage() {
   const [rawInvoice, setRawInvoice] = useState(stateInvoice || null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(!stateInvoice && !!invoiceIdParam);
+  const [invoice, setInvoice] = useState(null);
   const [activeTab, setActiveTab] = useState("template");
   const [activeTemplate, setActiveTemplate] = useState("minimal");
   const [zoom, setZoom] = useState(100);
@@ -507,6 +513,25 @@ export default function InvoiceBuilderPage() {
   const [footerNote, setFooterNote] = useState("");
   const [pdfGenerating, setPdfGenerating] = useState(false);
   const paperRef = useRef(null);
+
+  useEffect(() => {
+    // derive normalized invoice and validate presence of id
+    setError(null);
+    if (!rawInvoice) {
+      setInvoice(null);
+      return;
+    }
+    try {
+      const inv = getNormalizedInvoice(rawInvoice);
+      if (!inv || !inv.id) throw new Error("Invoice ID not found");
+      setInvoice(inv);
+      setError(null);
+    } catch (err) {
+      console.error("Invoice normalization error:", err);
+      setInvoice(null);
+      setError(err.message || "Invalid invoice data: missing ID.");
+    }
+  }, [rawInvoice]);
 
   useEffect(() => {
     setError(null);
@@ -551,7 +576,7 @@ export default function InvoiceBuilderPage() {
     };
   }, [invoiceIdParam, stateInvoice, getToken]);
 
-  const invoice = getNormalizedInvoice(rawInvoice);
+
 
   function adjustZoom(delta) {
     setZoom((z) => Math.min(150, Math.max(50, z + delta)));
