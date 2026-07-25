@@ -2409,12 +2409,24 @@ tbody td {
 .ib-logo-icon-sm {
   width: 32px;
   height: 32px;
-  background: #1a1a1a;
-  border-radius: 6px;
-  display: flex;
+  background: transparent;
+  border-radius: 0;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  overflow: visible;
+  padding: 0;
+}
+
+.ib-logo-image {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  object-position: center;
 }
 
 .ib-logo-icon-sm i {
@@ -3072,6 +3084,13 @@ tbody td {
   margin: 0 0 14px;
   padding: 0 0 8px;
   border-bottom: 1px solid #E5E7EB;
+}
+
+.ib-inv-formal-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
 }
 
 .ib-inv-formal-title-spacer {

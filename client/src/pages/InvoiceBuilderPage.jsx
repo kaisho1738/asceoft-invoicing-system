@@ -103,9 +103,32 @@ function CompanyLogo({ logo, className = "ib-logo-icon-sm", size = 32 }) {
   return (
     <div
       className={className}
-      style={{ width: size, height: size, overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}
+      style={{
+        width: size,
+        height: size,
+        overflow: "visible",
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        background: "transparent",
+        borderRadius: 0,
+        flexShrink: 0,
+      }}
     >
-      <img src={logo} alt="" style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", display: "block" }} />
+      <img
+        src={logo}
+        alt=""
+        className="ib-logo-image"
+        style={{
+          maxWidth: size,
+          maxHeight: size,
+          width: "auto",
+          height: "auto",
+          objectFit: "contain",
+          objectPosition: "center",
+          display: "block",
+        }}
+      />
     </div>
   );
 }
@@ -325,16 +348,12 @@ function FormalPaper({ invoice = {}, footerNote = '' }) {
   return (
     <div className="ib-invoice-paper ib-tmpl-formal">
       {/* ─── FORMAL HEADER LOGO SLOT ─── */}
-      <div className="ib-inv-formal-letterhead">
-        <div className="ib-inv-formal-logo-slot">
-          {company.logo ? <CompanyLogo logo={company.logo} size={56} /> : null}
-        </div>
-      </div>
-
-      {/* ─── TITLE ─── */}
       <div className="ib-inv-formal-title-section">
         <div className="ib-inv-formal-title-spacer" />
-        <h1 className="ib-inv-formal-title">INVOICE</h1>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <h1 className="ib-inv-formal-title">INVOICE</h1>
+          {company.logo ? <CompanyLogo logo={company.logo} size={56} /> : null}
+        </div>
       </div>
 
       {/* ─── INVOICE META ─── */}
@@ -548,8 +567,14 @@ export default function InvoiceBuilderPage() {
       const opt = {
         margin: 0,
         filename,
-        image: { type: "jpeg", quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true, logging: false },
+        image: { type: "png", quality: 1 },
+        html2canvas: {
+          scale: 2,
+          useCORS: true,
+          logging: false,
+          allowTaint: true,
+          backgroundColor: "#ffffff",
+        },
         jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
       };
       await html2pdf().set(opt).from(element).save();
@@ -716,7 +741,7 @@ export default function InvoiceBuilderPage() {
                       </div>
                       <div className="ib-template-info">
                         <div className="ib-template-name">Classic</div>
-                        <div className="ib-template-desc">Bold header, traditional structure</div>
+                        <div className="ib-template-desc">Traditional structure, no logo layout</div>
                       </div>
                       {activeTemplate === "classic" && (
                         <div className="ib-template-badge"><i className="ti ti-check" /></div>
@@ -787,7 +812,7 @@ export default function InvoiceBuilderPage() {
                     </div>
                     <div className="ib-logo-preview-box">
                       <CompanyLogo logo={invoice.company.logo} />
-                      <span className="ib-logo-name">{invoice.company.logo}</span>
+                      <span className="ib-logo-name">{invoice.company.name} Logo</span>
                       <i className="ti ti-lock" style={{ fontSize: 14, color: "var(--color-text-tertiary)" }} aria-hidden="true" />
                     </div>
                   </div>
@@ -798,7 +823,6 @@ export default function InvoiceBuilderPage() {
                   {[
                     { label: "Company Name", value: invoice.company.name },
                     { label: "TIN", value: invoice.company.tin },
-                    ...(invoice.company.logo ? [{ label: "Logo", value: invoice.company.logo }] : []),
                   ].map(({ label, value }) => (
                     <div key={label} className="ib-form-group">
                       <label>
