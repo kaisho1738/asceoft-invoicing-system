@@ -128,6 +128,18 @@ export async function deleteInvoice(token, invoiceId) {
   return handleResponse(response);
 }
 
+export async function voidInvoice(token, invoiceId, voidData) {
+  const response = await fetch(`${API_BASE}/invoices/${invoiceId}/void`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify(voidData)
+  });
+  return handleResponse(response);
+}
+
 export async function fetchClientDocuments(token, customerId) {
   const response = await fetch(`${API_BASE}/clients/${customerId}/documents`, {
     headers: { Authorization: `Bearer ${token}` }
