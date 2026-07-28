@@ -58,3 +58,45 @@ export function invoiceReminder({ clientName, invoiceLabel, amountLabel, dueDate
 </body>
 </html>`.trim();
 }
+
+export function actualInvoice({ clientName, invoiceLabel, dueDate, companyName }) {
+    const displayCompany = companyName || 'Asceoft Invoicing';
+
+    return `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <style>
+        body { margin: 0; padding: 0; background-color: #f4f4f4; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        .wrapper { max-width: 600px; margin: 0 auto; padding: 24px 16px; }
+        .card { background: #ffffff; border-radius: 12px; padding: 32px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+        .greeting { font-size: 20px; font-weight: 600; color: #1a1a1a; margin-bottom: 8px; }
+        .body-text { font-size: 14px; color: #555; line-height: 1.6; margin-bottom: 20px; }
+        .attachment-note { display: flex; align-items: center; gap: 10px; background: #f9f9f7; border-radius: 8px; padding: 16px 20px; margin-bottom: 20px; font-size: 14px; color: #1a1a1a; font-weight: 600; }
+        .footer { margin-top: 24px; font-size: 12px; color: #aaa; text-align: center; line-height: 1.6; }
+    </style>
+</head>
+<body>
+    <div class="wrapper">
+        <div class="card">
+            <div class="greeting">Dear ${clientName},</div>
+            <div class="body-text">
+                Please find your invoice <strong>${invoiceLabel}</strong> attached as a PDF. Kindly review it and remit payment by <strong>${dueDate}</strong>.
+            </div>
+            
+            <div class="body-text">
+                If you have already made the payment, please disregard this message. For any questions, feel free to reach out to our billing team.
+            </div>
+
+            <div class="footer">
+                ${displayCompany} &bull;
+                Please do not reply to this email — for questions, contact our billing team.
+            </div>
+        </div>
+    </div>
+</body>
+</html>`.trim();
+}
+

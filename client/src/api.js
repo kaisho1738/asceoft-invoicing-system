@@ -154,6 +154,18 @@ export async function fetchInvoiceReminders(token, invoiceId) {
   return handleResponse(response);
 }
 
+export async function sendInvoiceEmail(token, invoiceId, emailData) {
+  const response = await fetch(`${API_BASE}/invoices/${invoiceId}/send`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify(emailData)
+  });
+  return handleResponse(response);
+}
+
 export async function uploadClientDocument(token, customerId, formData) {
   const response = await fetch(`${API_BASE}/clients/${customerId}/documents`, {
     method: 'POST',

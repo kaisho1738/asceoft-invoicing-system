@@ -157,4 +157,25 @@ router.post('/:invoiceId/reminders', requireAuth(), async (req, res) => {
     }
 });
 
+// POST /api/invoices/:invoiceId/send
+router.post('/:invoiceId/send', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const invoiceId = Number(req.params.invoiceId);
+        if (Number.isNaN(invoiceId)) {
+            return res.status(400).json({ message: 'Invalid invoice id' });
+        }
+
+        const result = await invoiceService.sendInvoice(userId, invoiceId, req.body);
+        res.json(result);
+    } catch (err) {
+        console.error('POST /api/invoices/:invoiceId/send error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
 export default router;

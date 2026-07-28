@@ -3,6 +3,7 @@ import html2pdf from "html2pdf.js";
 import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
 import { fetchInvoiceById } from "../api";
+import { sendInvoiceEmail } from "../api";
 
 function fmt(n) {
   return "₱" + Number(n || 0).toLocaleString("en-PH");
@@ -12,12 +13,18 @@ function getNormalizedInvoice(inv) {
   if (!inv) return null;
 
   let idStr;
+  let numericId;
+
   if (inv.invoice_id) {
+    numericId = typeof inv.invoice_id === "string" && inv.invoice_id.startsWith("INV")
+      ? Number(inv.invoice_id.replace(/^INV-?/, ""))
+      : Number(inv.invoice_id);
     idStr = typeof inv.invoice_id === "string" && inv.invoice_id.startsWith("INV")
       ? inv.invoice_id
       : `INV-${String(inv.invoice_id).padStart(4, "0")}`;
   } else if (inv.id) {
     idStr = inv.id;
+    numericId = Number(inv.id);
   } else {
     throw new Error("Invoice ID not found");
   }
@@ -55,7 +62,7 @@ function getNormalizedInvoice(inv) {
   const company = inv.company || {};
 
   return {
-    id: idStr,
+    id: idStr, numericId,
     issueDate: inv.invoice_date || inv.issueDate || "N/A",
     dueDate: inv.due_date || inv.dueDate || "N/A",
     footer: "Thank you for your business. Please remit by due date.",
@@ -514,6 +521,41 @@ export default function InvoiceBuilderPage() {
   const [pdfGenerating, setPdfGenerating] = useState(false);
   const paperRef = useRef(null);
 
+  async function handleSendInvoice() {
+    if (!paperRef.current) return;
+    showToast("Sending invoice…");
+    try {
+      const pdfBase64 = await generatePdfBase64(paperRef.current);
+      const token = await getToken();
+      await sendInvoiceEmail(token, invoice.numericId, {
+        clientEmail: invoice.client.email,
+        clientName: invoice.client.name,
+        attachment: buildAttachment(invoice, pdfBase64),
+      });
+      showToast(`Invoice sent to ${invoice.client.email}`);
+    } catch (err) {
+      console.error("Failed to send invoice:", err);
+      showToast("Failed to send invoice.");
+    }
+  }
+
+  async function generatePdfBase64(element) {
+    const opt = {
+      margin: 0,
+      image: { type: "png", quality: 1 },
+      html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff" },
+      jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+    };
+    // returns a full data URI
+    const dataUri = await html2pdf().set(opt).from(element).outputPdf("datauristring");
+    return dataUri.split(",")[1]; // strip the prefix, keep raw base64
+  }
+
+  function buildAttachment(invoice, pdfBase64) {
+    const filename = `${invoice.id.replace(/\//g, "-")}_${invoice.client.name.replace(/\s+/g, "_")}.pdf`;
+    return { filename, content: pdfBase64, contentType: "application/pdf" };
+  }
+
   useEffect(() => {
     // derive normalized invoice and validate presence of id
     setError(null);
@@ -687,7 +729,7 @@ export default function InvoiceBuilderPage() {
           </button>
           <button
             className="ib-btn ib-btn-primary"
-            onClick={() => showToast(`Invoice sent to ${invoice.client.email}`)}
+            onClick={() => handleSendInvoice()}
           >
             <i className="ti ti-send" aria-hidden="true" /> Send Invoice
           </button>
