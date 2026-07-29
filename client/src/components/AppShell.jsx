@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { OrganizationSwitcher, UserButton } from "../auth";
+import logo from '../assets/logo-full.svg'
 
 export default function AppShell({
   breadcrumb,
@@ -33,12 +34,11 @@ export default function AppShell({
       <aside className="sidebar">
         <div className="sidebar-logo">
           <div className="logo-mark">
-            <div className="logo-icon">
-              <i className="ti ti-receipt-2" />
-            </div>
             <div>
-              <div className="logo-text">Asceoft</div>
-              <div className="logo-sub">Invoicing</div>
+              <img
+                src={logo}
+                alt="Asceoft Invoicing Logo"
+              />
             </div>
           </div>
         </div>
@@ -59,12 +59,6 @@ export default function AppShell({
           >
             <i className="ti ti-file-invoice" /> <span>Invoices</span>
             <span className="nav-badge">{invoiceCount}</span>
-          </button>
-          <button type="button" className="nav-item">
-            <i className="ti ti-credit-card" /> <span>Payments</span>
-          </button>
-          <button type="button" className="nav-item">
-            <i className="ti ti-package" /> <span>Inventory</span>
           </button>
           <div className="nav-label nav-label-spaced">System</div>
           <button type="button" className="nav-item">
