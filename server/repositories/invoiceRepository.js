@@ -7,8 +7,14 @@ Returns non-formatted data, to be formatted in invoiceService functions.
 */
 const INVOICE_SELECT = `
   *,
+  company (
+    legal_name,
+    tin,
+    company_logo
+  ),
   client (
     client_id,
+    client_type,
     display_name,
     contactpersons (first_name, last_name, email),
     billinginformation (tin, billing_address, email)

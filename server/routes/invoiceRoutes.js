@@ -25,6 +25,27 @@ router.get('/', requireAuth(), async (req, res) => {
     }
 });
 
+// GET /api/invoices/:invoiceId
+router.get('/:invoiceId', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const invoiceId = Number(req.params.invoiceId);
+        if (Number.isNaN(invoiceId)) {
+            return res.status(400).json({ message: 'Invalid invoice id' });
+        }
+
+        const invoice = await invoiceService.getInvoiceById(userId, invoiceId);
+        res.json(invoice);
+    } catch (err) {
+        console.error('GET /api/invoices/:invoiceId error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
 // POST /api/invoices
 router.post('/', requireAuth(), async (req, res) => {
     try {
@@ -132,6 +153,27 @@ router.post('/:invoiceId/reminders', requireAuth(), async (req, res) => {
         res.status(201).json(reminder);
     } catch (err) {
         console.error('POST /api/invoices/:invoiceId/reminders error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
+// POST /api/invoices/:invoiceId/send
+router.post('/:invoiceId/send', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const invoiceId = Number(req.params.invoiceId);
+        if (Number.isNaN(invoiceId)) {
+            return res.status(400).json({ message: 'Invalid invoice id' });
+        }
+
+        const result = await invoiceService.sendInvoice(userId, invoiceId, req.body);
+        res.json(result);
+    } catch (err) {
+        console.error('POST /api/invoices/:invoiceId/send error:', err);
         res.status(err.statusCode || 500).json({ message: err.message });
     }
 });

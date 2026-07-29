@@ -2,7 +2,8 @@ import supabase from '../supabase.js';
 import * as invoiceRepo from '../repositories/invoiceRepository.js';
 import * as reminderRepo from '../repositories/reminderRepository.js';
 import * as reminderService from './reminderService.js';
-
+import { sendEmail } from '../config/email.js'
+import { actualInvoice } from './emailTemplates.js'
 /*
 Service functions for invoice ops.
 Handles verfications/requirements before calling repository functions.
@@ -13,6 +14,7 @@ function serializeInvoice(invoice, { hasReminders = false } = {}) {
     const client = invoice.client || {};
     const contact = client.contactpersons?.[0] || {};
     const billing = client.billinginformation?.[0] || {};
+    const company = invoice.company || {};
     const sourceItems = invoice.items || invoice.invoiceitems || [];
     const items = sourceItems.map((item, index) => ({
         ...item,
@@ -32,6 +34,17 @@ function serializeInvoice(invoice, { hasReminders = false } = {}) {
         items,
         client_name: client.client_type === 'corporate' ? client.display_name || '' : `${contact.first_name || ''} ${contact.last_name || ''}`.trim(),
         client_email: billing.email || contact.email || '',
+        company: {
+            legal_name: company.legal_name || '',
+            tin: company.tin || '',
+            company_logo: company.company_logo || '',
+        },
+        client: {
+            client_type: client.client_type,
+            display_name: client.display_name,
+            contactpersons: client.contactpersons,
+            billinginformation: client.billinginformation,
+        },
     };
 }
 
@@ -284,12 +297,79 @@ export async function voidInvoice(userId, invoiceId, body = {}) {
     };
 }
 
-async function getInvoiceById(userId, invoiceId) {
+function formatInvoiceLabelForSend(invoiceId) {
+    return `INV-${String(invoiceId).padStart(4, '0')}`;
+}
+
+export async function sendInvoice(userId, invoiceId, body = {}) {
+    const companyId = await getUserCompanyId(userId);
+    const internalUserId = await getUserInternalId(userId);
+    const existingInvoice = await invoiceRepo.findById(invoiceId);
+
+    if (!existingInvoice || existingInvoice.company_id !== companyId) {
+        throw Object.assign(new Error('Invoice not found'), { statusCode: 404 });
+    }
+
+    const { clientEmail, clientName, attachment } = body;
+
+    if (!clientEmail) {
+        throw Object.assign(new Error('Client email is required to send invoice'), { statusCode: 400 });
+    }
+
+    if (!attachment || !attachment.content) {
+        throw Object.assign(new Error('PDF attachment is required'), { statusCode: 400 });
+    }
+
+    const { data: companyData } = await supabase
+        .from('company')
+        .select('legal_name')
+        .eq('company_id', companyId)
+        .single();
+    const companyName = companyData?.legal_name;
+
+    const invoiceLabel = formatInvoiceLabelForSend(invoiceId);
+    const dueDate = existingInvoice.due_date;
+
+    await sendEmail({
+        to: clientEmail,
+        subject: `Invoice ${invoiceLabel} from ${companyName}`,
+        html: actualInvoice({ clientName, invoiceLabel, dueDate, companyName }),
+        attachments: [
+            {
+                filename: attachment.filename,
+                content: attachment.content,
+                encoding: 'base64',
+                contentType: attachment.contentType,
+            },
+        ],
+    });
+
+    const invoiceItems = existingInvoice.items || existingInvoice.invoiceitems || [];
+    const hasReminders = (await reminderRepo.findByInvoiceId(invoiceId)).length > 0;
+
+    const updatedInvoice = await invoiceRepo.update(invoiceId, {
+        client_id: existingInvoice.client_id,
+        company_id: existingInvoice.company_id,
+        invoice_date: existingInvoice.invoice_date,
+        due_date: existingInvoice.due_date,
+        total_amount: existingInvoice.total_amount,
+        status: existingInvoice.status,
+        void_reason: existingInvoice.void_reason,
+        voided_at: existingInvoice.voided_at,
+        created_by: existingInvoice.created_by,
+        updated_by: internalUserId,
+        items: invoiceItems,
+    });
+
+    return serializeInvoice({ ...updatedInvoice, items: invoiceItems }, { hasReminders });
+}
+
+export async function getInvoiceById(userId, invoiceId) {
     const companyId = await getUserCompanyId(userId);
     const invoice = await invoiceRepo.findById(invoiceId);
 
     if (!invoice || invoice.company_id !== companyId) {
-        return null;
+        throw Object.assign(new Error('Invoice not found'), { statusCode: 404 });
     }
 
     return serializeInvoice(invoice);
@@ -322,3 +402,4 @@ async function getUserInternalId(userId) {
 
     return userData.user_id;
 }
+

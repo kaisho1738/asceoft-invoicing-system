@@ -87,6 +87,13 @@ export async function fetchAllInvoices(token) {
   return handleResponse(response);
 }
 
+export async function fetchInvoiceById(token, invoiceId) {
+  const response = await fetch(`${API_BASE}/invoices/${invoiceId}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(response);
+}
+
 export async function createInvoice(token, invoiceData) {
   const response = await fetch(`${API_BASE}/invoices`, {
     method: 'POST',
@@ -143,6 +150,18 @@ export async function fetchClientDocuments(token, customerId) {
 export async function fetchInvoiceReminders(token, invoiceId) {
   const response = await fetch(`${API_BASE}/invoices/${invoiceId}/reminders`, {
     headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(response);
+}
+
+export async function sendInvoiceEmail(token, invoiceId, emailData) {
+  const response = await fetch(`${API_BASE}/invoices/${invoiceId}/send`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify(emailData)
   });
   return handleResponse(response);
 }
