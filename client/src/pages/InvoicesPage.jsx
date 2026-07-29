@@ -74,12 +74,7 @@ function formatReminderStatus(status) {
 function formatReminderTimestamp(reminder) {
   const value = reminder.sent_at || reminder.created_at;
   if (!value) return "Just now";
-  return new Intl.DateTimeFormat([], {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
+  return formatDisplayDate(value);
 }
 
 function formatOrganizationName(orgSlug) {
@@ -331,6 +326,20 @@ export default function InvoicesPage() {
         .reduce((sum, inv) => sum + Number(inv.total_amount || 0), 0),
     [invoices],
   );
+
+  const expectedIn7DaysTotal = useMemo(() => {
+    const today = todayISO();
+    const cutoff = addDaysISO(7);
+    return invoices
+      .filter((invoice) => {
+        const dueDate = invoice.due_date;
+        return Boolean(dueDate)
+          && dueDate > today
+          && dueDate <= cutoff
+          && !["paid", "voided", "cancelled"].includes(invoice.status);
+      })
+      .reduce((sum, invoice) => sum + Number(invoice.total_amount || 0), 0);
+  }, [invoices]);
 
   const invoiceTotal = useMemo(
     () => lineItems.reduce((sum, item) => sum + getLineItemSubtotal(item), 0),
@@ -843,11 +852,15 @@ export default function InvoicesPage() {
             <div className="stat-value">{invoices.length}</div>
           </div>
           <div className="stat-card">
-            <div className="stat-label">Partial</div>
+            <div className="stat-label">Partial Invoices</div>
             <div className="stat-value">{partialCount}</div>
           </div>
           <div className="stat-card">
-            <div className="stat-label">Overdue</div>
+            <div className="stat-label">Expected in 7 days</div>
+            <div className="stat-value">{formatCurrency(expectedIn7DaysTotal)}</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-label">Total Overdue</div>
             <div className="stat-value">{formatCurrency(overdueTotal)}</div>
           </div>
         </div>

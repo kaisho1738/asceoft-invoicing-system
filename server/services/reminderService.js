@@ -84,12 +84,13 @@ function formatInvoiceLabel(invoiceId) {
 
 function formatDisplayDate(dateISO) {
     if (!dateISO) return '';
-    const date = new Date(`${dateISO}T00:00:00`);
+    const datePart = String(dateISO).slice(0, 10);
+    const date = new Date(`${datePart}T00:00:00`);
     if (Number.isNaN(date.getTime())) return dateISO;
     const day = String(date.getDate()).padStart(2, '0');
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const year = date.getFullYear();
-    return `${month}/${day}/${year}`;
+    return `${day}/${month}/${year}`;
 }
 
 function formatCurrency(amount) {

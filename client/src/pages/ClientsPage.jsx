@@ -14,12 +14,15 @@ import {
 } from "../api";
 import AppShell from "../components/AppShell";
 import {
+  addDaysISO,
   formatClientId,
   formatCurrency,
+  formatDisplayDate,
   getAvatarClass,
   getDisplayName,
   getInitials,
   matchesClientSearch,
+  todayISO,
 } from "../utils/formatters";
 
 function emptyContactPerson() {
@@ -89,6 +92,10 @@ function getDocumentStatusBadgeClass(status) {
   if (status === "rejected") return "badge-rejected";
   if (status === "not_verified") return "badge-inactive";
   return "badge-pending";
+}
+
+function normalizeText(value) {
+  return String(value || "").trim().toLowerCase();
 }
 
 const CUSTOMER_TABS = [
@@ -197,6 +204,20 @@ export default function ClientsPage() {
   const overdueTotal = useMemo(() => {
     return organizationInvoices
       .filter((invoice) => invoice.status === "overdue")
+      .reduce((total, invoice) => total + Number(invoice.total_amount || 0), 0);
+  }, [organizationInvoices]);
+
+  const expectedIn7DaysTotal = useMemo(() => {
+    const today = todayISO();
+    const cutoff = addDaysISO(7);
+    return organizationInvoices
+      .filter((invoice) => {
+        const dueDate = invoice.due_date;
+        return Boolean(dueDate)
+          && dueDate > today
+          && dueDate <= cutoff
+          && !["paid", "voided", "cancelled"].includes(invoice.status);
+      })
       .reduce((total, invoice) => total + Number(invoice.total_amount || 0), 0);
   }, [organizationInvoices]);
 
@@ -371,9 +392,15 @@ export default function ClientsPage() {
     event.preventDefault();
 
     const { client_type, display_name, contact_persons, billing_info } = clientForm;
+    const trimmedDisplayName = display_name.trim();
 
     if (!client_type) {
       setError("Select a client type (Individual or Company)");
+      return;
+    }
+
+    if (client_type === "corporate" && !trimmedDisplayName) {
+      setError("Enter a company name");
       return;
     }
 
@@ -395,6 +422,27 @@ export default function ClientsPage() {
       return;
     }
 
+    const contactEmails = validContacts
+      .map((cp) => normalizeText(cp.email))
+      .filter(Boolean);
+    if (new Set(contactEmails).size !== contactEmails.length) {
+      setError("Each contact person must have a unique email address");
+      return;
+    }
+
+    if (client_type === "corporate") {
+      const duplicateCompany = clients.some((client) =>
+        client.customer_id !== selectedClient?.customer_id &&
+        client.client_type === "corporate" &&
+        normalizeText(client.display_name) === normalizeText(trimmedDisplayName)
+      );
+
+      if (duplicateCompany) {
+        setError("A company with this name already exists");
+        return;
+      }
+    }
+
     const hasPrimary = validContacts.some((cp) => cp.is_primary);
     if (!hasPrimary) {
       validContacts[0].is_primary = true;
@@ -406,7 +454,7 @@ export default function ClientsPage() {
       client_type,
       display_name:
         client_type === "corporate"
-          ? display_name.trim()
+          ? trimmedDisplayName
           : `${primaryContact.first_name.trim()} ${primaryContact.last_name.trim()}`,
       contact_persons: validContacts.map(({ id, minimized, ...cp }) => ({
         ...cp,
@@ -664,11 +712,15 @@ export default function ClientsPage() {
             <div className="stat-value">{clients.length}</div>
           </div>
           <div className="stat-card">
-            <div className="stat-label">Active</div>
+            <div className="stat-label">Active Clients</div>
             <div className="stat-value">{activeClientCount}</div>
           </div>
           <div className="stat-card">
-            <div className="stat-label">Overdue</div>
+            <div className="stat-label">Expected in 7 days</div>
+            <div className="stat-value">{formatCurrency(expectedIn7DaysTotal)}</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-label">Total Overdue</div>
             <div className="stat-value">{formatCurrency(overdueTotal)}</div>
           </div>
         </div>
@@ -752,7 +804,7 @@ export default function ClientsPage() {
                               stopPropagation(event);
                               handleManage(client);
                             }}>
-                              <i className="ti ti-clock-history" />
+                              <i className="ti ti-history" />
                             </button>
                             <button type="button" className="action-btn" title="Edit" onClick={(event) => {
                               stopPropagation(event);
@@ -898,7 +950,7 @@ export default function ClientsPage() {
                       <div key={inv.invoice_id} className="invoice-panel-row">
                         <span>{inv.invoice_id}</span>
                         <span>{formatCurrency(inv.total_amount)}</span>
-                        <span>{inv.invoice_date}</span>
+                        <span>{formatDisplayDate(inv.invoice_date)}</span>
                         <span>{inv.status}</span>
                       </div>
                     ))}
@@ -973,7 +1025,7 @@ export default function ClientsPage() {
                             </div>
                             <div style={{ color: "var(--color-text-secondary)", fontSize: 11 }}>
                               {doc.created_by_name && `By ${doc.created_by_name} · `}
-                              {new Date(doc.created_at).toLocaleDateString()}
+                              {formatDisplayDate(doc.created_at)}
                             </div>
                           </div>
                         </div>
@@ -1303,7 +1355,7 @@ export default function ClientsPage() {
                                 {doc.document_type}
                               </div>
                               <div style={{ color: "var(--color-text-secondary)", fontSize: 11 }}>
-                                {new Date(doc.created_at).toLocaleDateString()}
+                                {formatDisplayDate(doc.created_at)}
                               </div>
                             </div>
                           </div>

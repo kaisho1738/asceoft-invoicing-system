@@ -9,6 +9,44 @@ Shapes data returned from repositories to match format expected by frontend.
 
 const DOCUMENT_STATUSES = new Set(['pending', 'approved', 'rejected']);
 
+function normalizeText(value) {
+    return String(value || '').trim().toLowerCase();
+}
+
+export function validateClientPayload(clientData, existingClients, clientId) {
+    const clientType = normalizeText(clientData.client_type);
+    const displayName = String(clientData.display_name || '').trim();
+    const contactPersons = Array.isArray(clientData.contact_persons) ? clientData.contact_persons : [];
+
+    const emails = new Set();
+    for (const contactPerson of contactPersons) {
+        const email = normalizeText(contactPerson?.email);
+        if (!email) continue;
+        if (emails.has(email)) {
+            throw Object.assign(new Error('Each contact person must have a unique email address'), { statusCode: 400 });
+        }
+        emails.add(email);
+    }
+
+    if (clientType === 'corporate') {
+        if (!displayName) {
+            throw Object.assign(new Error('Company name is required'), { statusCode: 400 });
+        }
+
+        const duplicateCompany = existingClients.some((client) =>
+            client.client_id !== clientId &&
+            normalizeText(client.client_type) === 'corporate' &&
+            normalizeText(client.display_name) === normalizeText(displayName)
+        );
+
+        if (duplicateCompany) {
+            throw Object.assign(new Error('A company with this name already exists'), { statusCode: 400 });
+        }
+    }
+
+    return { clientType, displayName };
+}
+
 function getVerificationStatus(client) {
     const documentCount = client.clientdocument?.length || 0;
     if (documentCount === 0) return 'not_verified';
@@ -65,10 +103,14 @@ export async function getClientById(userId, clientId) {
 export async function createClient(userId, body) {
     const companyId = await getUserCompanyId(userId);
     const { contact_persons, billing_info, ...clientData } = body;
+    const existingClients = await clientRepo.findAllByCompanyId(companyId);
+    const { clientType, displayName } = validateClientPayload({ ...clientData, contact_persons }, existingClients);
 
     const client = await clientRepo.createFull({
         company_id: companyId,
         ...clientData,
+        client_type: clientType,
+        display_name: displayName,
         contact_persons,
         billing_info,
     });
@@ -77,17 +119,24 @@ export async function createClient(userId, body) {
 }
 
 export async function updateClient(userId, clientId, body) {
-    const client = await getClientById(userId, clientId);
+    const companyId = await getUserCompanyId(userId);
+    const client = await clientRepo.findById(clientId);
 
-    if (!client) {
+    if (!client || client.company_id !== companyId) {
         throw Object.assign(new Error('Client not found'), { statusCode: 404 })
     }
 
     const { contact_persons, billing_info, ...clientData } = body;
+    const existingClients = await clientRepo.findAllByCompanyId(companyId);
+    const { clientType, displayName } = validateClientPayload({ ...clientData, contact_persons }, existingClients, clientId);
 
     const updatedClient = await
         clientRepo.update(clientId, {
-            ...clientData, contact_persons, billing_info,
+            ...clientData,
+            client_type: clientType,
+            display_name: displayName,
+            contact_persons,
+            billing_info,
         });
 
     return mapClient(updatedClient);
