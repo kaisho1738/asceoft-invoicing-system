@@ -131,6 +131,41 @@ export default function ClientsPage() {
   const [docType, setDocType] = useState("");
   const [docFile, setDocFile] = useState(null);
   const [docUploading, setDocUploading] = useState(false);
+  const [filterModalOpen, setFilterModalOpen] = useState(false);
+  const [sortBy, setSortBy] = useState("created_at");
+  const [sortOrder, setSortOrder] = useState("desc");
+  const [draftSortBy, setDraftSortBy] = useState("created_at");
+  const [draftSortOrder, setDraftSortOrder] = useState("desc");
+
+  function openFilterModal() {
+    setDraftSortBy(sortBy);
+    setDraftSortOrder(sortOrder);
+    setFilterModalOpen(true);
+  }
+
+  function closeFilterModal() {
+    setFilterModalOpen(false);
+  }
+
+  function handleFilterOverlayClick(e) {
+    if (e.target === e.currentTarget) {
+      closeFilterModal();
+    }
+  }
+
+  function handleApplyFilter() {
+    setSortBy(draftSortBy);
+    setSortOrder(draftSortOrder);
+    setFilterModalOpen(false);
+  }
+
+  function handleResetFilter() {
+    setDraftSortBy("created_at");
+    setDraftSortOrder("desc");
+    setSortBy("created_at");
+    setSortOrder("desc");
+    setFilterModalOpen(false);
+  }
 
   useEffect(() => {
     if (!isSignedIn || !orgId) {
@@ -157,7 +192,7 @@ export default function ClientsPage() {
   }, []);
 
   const filteredClients = useMemo(() => {
-    let visibleClients = clients;
+    let visibleClients = [...clients];
     if (activeTab !== "all") {
       visibleClients = visibleClients.filter((client) => {
         if (activeTab === "Corporate") return getClientType(client) === "Corporate";
@@ -167,9 +202,30 @@ export default function ClientsPage() {
       });
     }
 
-    if (!searchQuery.trim()) return visibleClients;
-    return visibleClients.filter((client) => matchesClientSearch(client, searchQuery));
-  }, [clients, organizationInvoices, searchQuery, activeTab]);
+    if (searchQuery.trim()) {
+      visibleClients = visibleClients.filter((client) => matchesClientSearch(client, searchQuery));
+    }
+
+    const orderMult = sortOrder === "asc" ? 1 : -1;
+    visibleClients.sort((a, b) => {
+      if (sortBy === "organization") {
+        const orgA = (a.company_name || a.display_name || getClientType(a) || "").toLowerCase();
+        const orgB = (b.company_name || b.display_name || getClientType(b) || "").toLowerCase();
+        if (orgA !== orgB) return orgA.localeCompare(orgB) * orderMult;
+      } else if (sortBy === "name") {
+        const nameA = getDisplayName(a).toLowerCase();
+        const nameB = getDisplayName(b).toLowerCase();
+        if (nameA !== nameB) return nameA.localeCompare(nameB) * orderMult;
+      } else {
+        const dateA = a.created_at ? new Date(a.created_at).getTime() : (a.customer_id || 0);
+        const dateB = b.created_at ? new Date(b.created_at).getTime() : (b.customer_id || 0);
+        if (dateA !== dateB) return (dateA - dateB) * orderMult;
+      }
+      return (a.customer_id - b.customer_id) * orderMult;
+    });
+
+    return visibleClients;
+  }, [clients, organizationInvoices, searchQuery, activeTab, sortBy, sortOrder]);
 
   const totalClientPages = Math.max(1, Math.ceil(filteredClients.length / CLIENTS_PER_PAGE));
   const activeClientPage = Math.min(currentPage, totalClientPages);
@@ -182,7 +238,7 @@ export default function ClientsPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeTab, searchQuery]);
+  }, [activeTab, searchQuery, sortBy, sortOrder]);
 
   useEffect(() => {
     setCurrentPage((page) => Math.min(page, totalClientPages));
@@ -737,8 +793,15 @@ export default function ClientsPage() {
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
             </div>
-            <button type="button" className="filter-btn">
+            <button
+              type="button"
+              className={`filter-btn${sortBy !== "created_at" || sortOrder !== "desc" ? " active" : ""}`}
+              onClick={openFilterModal}
+            >
               <i className="ti ti-adjustments-horizontal" style={{ fontSize: 14 }} /> Filter
+              {sortBy !== "created_at" || sortOrder !== "desc" ? (
+                <span style={{ marginLeft: 2, width: 6, height: 6, borderRadius: "50%", background: "#6366f1", display: "inline-block" }} />
+              ) : null}
             </button>
             <div className="table-actions">
               <Show when={(has) => has({ role: "org:admin" })}>
@@ -1386,6 +1449,86 @@ export default function ClientsPage() {
               </button>
             </div>
           </form>
+        </div>
+      </div>
+
+      {/* FILTER & SORT MODAL */}
+      <div className={`modal-overlay${filterModalOpen ? " open" : ""}`} onClick={handleFilterOverlayClick}>
+        <div className="modal" style={{ width: 440 }} onClick={(e) => e.stopPropagation()}>
+          <div className="modal-header">
+            <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <i className="ti ti-adjustments-horizontal" style={{ fontSize: 18, color: "var(--color-primary)" }} />
+              Filter & Sort Clients
+            </h2>
+            <button type="button" className="icon-btn" onClick={closeFilterModal}>
+              <i className="ti ti-x" />
+            </button>
+          </div>
+          <div className="modal-body" style={{ padding: "20px 22px" }}>
+            <div className="filter-modal-section">
+              <div className="filter-modal-label">
+                <i className="ti ti-sort-ascending" style={{ fontSize: 16 }} /> Sort By
+              </div>
+              <div className="filter-options-grid">
+                <button
+                  type="button"
+                  className={`filter-option-card${draftSortBy === "created_at" ? " selected" : ""}`}
+                  onClick={() => setDraftSortBy("created_at")}
+                >
+                  <i className="ti ti-calendar" /> Date Created
+                </button>
+                <button
+                  type="button"
+                  className={`filter-option-card${draftSortBy === "organization" ? " selected" : ""}`}
+                  onClick={() => setDraftSortBy("organization")}
+                >
+                  <i className="ti ti-building" /> Organization
+                </button>
+                <button
+                  type="button"
+                  className={`filter-option-card${draftSortBy === "name" ? " selected" : ""}`}
+                  onClick={() => setDraftSortBy("name")}
+                >
+                  <i className="ti ti-user" /> Name
+                </button>
+              </div>
+            </div>
+
+            <div className="filter-modal-section" style={{ marginBottom: 0 }}>
+              <div className="filter-modal-label">
+                <i className="ti ti-arrows-sort" style={{ fontSize: 16 }} /> Order
+              </div>
+              <div className="filter-options-grid-2">
+                <button
+                  type="button"
+                  className={`filter-option-card${draftSortOrder === "asc" ? " selected" : ""}`}
+                  onClick={() => setDraftSortOrder("asc")}
+                >
+                  <i className="ti ti-sort-ascending" /> Ascending (A-Z, Oldest)
+                </button>
+                <button
+                  type="button"
+                  className={`filter-option-card${draftSortOrder === "desc" ? " selected" : ""}`}
+                  onClick={() => setDraftSortOrder("desc")}
+                >
+                  <i className="ti ti-sort-descending" /> Descending (Z-A, Newest)
+                </button>
+              </div>
+            </div>
+          </div>
+          <div className="modal-footer" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <button type="button" className="btn btn-ghost" onClick={handleResetFilter}>
+              Reset
+            </button>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button type="button" className="btn btn-secondary" onClick={closeFilterModal}>
+                Cancel
+              </button>
+              <button type="button" className="btn btn-primary" onClick={handleApplyFilter}>
+                Apply
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </AppShell>

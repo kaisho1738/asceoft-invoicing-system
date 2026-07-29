@@ -31,6 +31,7 @@ function serializeInvoice(invoice, { hasReminders = false } = {}) {
         status: getDisplayInvoiceStatus(invoice, hasReminders),
         void_reason: invoice.void_reason || '',
         voided_at: invoice.voided_at || null,
+        created_at: invoice.created_at || null,
         items,
         client_name: client.client_type === 'corporate' ? client.display_name || '' : `${contact.first_name || ''} ${contact.last_name || ''}`.trim(),
         client_email: billing.email || contact.email || '',
