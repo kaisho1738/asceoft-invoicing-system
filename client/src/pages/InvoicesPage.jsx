@@ -55,6 +55,12 @@ const SERVICE_FREQUENCIES = [
 ];
 
 const INVOICES_PER_PAGE = 7;
+const STATUS_SORT_ORDER = {
+  paid: 0,
+  overdue: 1,
+  unpaid: 2,
+  voided: 3,
+};
 
 function formatReminderLabel(reminderType) {
   if (reminderType === "automatic_7_days_before_due_date") {
@@ -228,6 +234,63 @@ function formatInvoiceStatus(status) {
   return status || "Unpaid";
 }
 
+function getStatusSortRank(status) {
+  return STATUS_SORT_ORDER[status] ?? Number.MAX_SAFE_INTEGER;
+}
+
+function compareInvoicesBySort(a, b, sortBy, sortOrder) {
+  const orderMult = sortOrder === "asc" ? 1 : -1;
+
+  if (sortBy === "organization") {
+    const orgA = (a.client?.display_name || a.client_name || a.company?.legal_name || "").toLowerCase();
+    const orgB = (b.client?.display_name || b.client_name || b.company?.legal_name || "").toLowerCase();
+    if (orgA !== orgB) return orgA.localeCompare(orgB) * orderMult;
+  } else if (sortBy === "name") {
+    const nameA = (a.client_name || formatInvoiceId(a.invoice_id)).toLowerCase();
+    const nameB = (b.client_name || formatInvoiceId(b.invoice_id)).toLowerCase();
+    if (nameA !== nameB) return nameA.localeCompare(nameB) * orderMult;
+  } else if (sortBy === "status") {
+    const statusA = getStatusSortRank(a.status);
+    const statusB = getStatusSortRank(b.status);
+    if (statusA !== statusB) return (statusA - statusB) * orderMult;
+
+    const labelA = formatInvoiceStatus(a.status).toLowerCase();
+    const labelB = formatInvoiceStatus(b.status).toLowerCase();
+    if (labelA !== labelB) return labelA.localeCompare(labelB) * orderMult;
+  } else {
+    const dateA = a.created_at ? new Date(a.created_at).getTime() : (a.invoice_date ? new Date(a.invoice_date).getTime() : (a.invoice_id || 0));
+    const dateB = b.created_at ? new Date(b.created_at).getTime() : (b.invoice_date ? new Date(b.invoice_date).getTime() : (b.invoice_id || 0));
+    if (dateA !== dateB) return (dateA - dateB) * orderMult;
+  }
+
+  return (a.invoice_id - b.invoice_id) * orderMult;
+}
+
+function getCalendarMonthLabel(date) {
+  return date.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+}
+
+function getDateKey(dateValue) {
+  return dateValue ? String(dateValue).slice(0, 10) : "";
+}
+
+function isSameCalendarMonth(dateValue, monthDate) {
+  if (!dateValue) return false;
+  const parsedDate = new Date(`${getDateKey(dateValue)}T00:00:00`);
+  return !Number.isNaN(parsedDate.getTime())
+    && parsedDate.getFullYear() === monthDate.getFullYear()
+    && parsedDate.getMonth() === monthDate.getMonth();
+}
+
+function isSameCalendarDay(dateValue, dayDate) {
+  if (!dateValue) return false;
+  const parsedDate = new Date(`${getDateKey(dateValue)}T00:00:00`);
+  return !Number.isNaN(parsedDate.getTime())
+    && parsedDate.getFullYear() === dayDate.getFullYear()
+    && parsedDate.getMonth() === dayDate.getMonth()
+    && parsedDate.getDate() === dayDate.getDate();
+}
+
 function canEditInvoice(invoice) {
   return invoice?.status === "unpaid";
 }
@@ -279,6 +342,8 @@ export default function InvoicesPage() {
   const [sortOrder, setSortOrder] = useState("desc");
   const [draftSortBy, setDraftSortBy] = useState("created_at");
   const [draftSortOrder, setDraftSortOrder] = useState("desc");
+  const [viewMode, setViewMode] = useState("list");
+  const [calendarMonth, setCalendarMonth] = useState(() => new Date());
 
   function openFilterModal() {
     setDraftSortBy(sortBy);
@@ -334,23 +399,7 @@ export default function InvoicesPage() {
       list = list.filter((inv) => matchesInvoiceSearch(inv, searchQuery));
     }
 
-    const orderMult = sortOrder === "asc" ? 1 : -1;
-    list.sort((a, b) => {
-      if (sortBy === "organization") {
-        const orgA = (a.client?.display_name || a.client_name || a.company?.legal_name || "").toLowerCase();
-        const orgB = (b.client?.display_name || b.client_name || b.company?.legal_name || "").toLowerCase();
-        if (orgA !== orgB) return orgA.localeCompare(orgB) * orderMult;
-      } else if (sortBy === "name") {
-        const nameA = (a.client_name || formatInvoiceId(a.invoice_id)).toLowerCase();
-        const nameB = (b.client_name || formatInvoiceId(b.invoice_id)).toLowerCase();
-        if (nameA !== nameB) return nameA.localeCompare(nameB) * orderMult;
-      } else {
-        const dateA = a.created_at ? new Date(a.created_at).getTime() : (a.invoice_date ? new Date(a.invoice_date).getTime() : (a.invoice_id || 0));
-        const dateB = b.created_at ? new Date(b.created_at).getTime() : (b.invoice_date ? new Date(b.invoice_date).getTime() : (b.invoice_id || 0));
-        if (dateA !== dateB) return (dateA - dateB) * orderMult;
-      }
-      return (a.invoice_id - b.invoice_id) * orderMult;
-    });
+    list.sort((a, b) => compareInvoicesBySort(a, b, sortBy, sortOrder));
 
     return list;
   }, [invoices, searchQuery, sortBy, sortOrder]);
@@ -363,6 +412,45 @@ export default function InvoicesPage() {
   }, [filteredInvoices, activeInvoicePage]);
   const visibleInvoiceStart = filteredInvoices.length === 0 ? 0 : (activeInvoicePage - 1) * INVOICES_PER_PAGE + 1;
   const visibleInvoiceEnd = Math.min(activeInvoicePage * INVOICES_PER_PAGE, filteredInvoices.length);
+
+  const calendarMonthInvoices = useMemo(
+    () => filteredInvoices.filter((invoice) => isSameCalendarMonth(invoice.due_date, calendarMonth)),
+    [filteredInvoices, calendarMonth],
+  );
+
+  const calendarWeeks = useMemo(() => {
+    const year = calendarMonth.getFullYear();
+    const month = calendarMonth.getMonth();
+    const firstDay = new Date(year, month, 1);
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const leadingDays = firstDay.getDay();
+    const cells = [];
+
+    for (let index = 0; index < leadingDays; index += 1) {
+      cells.push(null);
+    }
+
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      cells.push(new Date(year, month, day));
+    }
+
+    while (cells.length % 7 !== 0) {
+      cells.push(null);
+    }
+
+    const weeks = [];
+    for (let index = 0; index < cells.length; index += 7) {
+      weeks.push(cells.slice(index, index + 7));
+    }
+
+    return weeks;
+  }, [calendarMonth]);
+
+  const calendarDayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+  function moveCalendarMonth(offset) {
+    setCalendarMonth((currentMonth) => new Date(currentMonth.getFullYear(), currentMonth.getMonth() + offset, 1));
+  }
 
   useEffect(() => {
     setCurrentPage(1);
@@ -921,9 +1009,9 @@ export default function InvoicesPage() {
           </div>
         </div>
 
-        <div className="table-card">
-          <div className="table-header">
-            <div className="table-title">Recent Invoices</div>
+        <div className="table-card invoice-view-card">
+          <div className="table-header invoice-view-header">
+            <div className="table-title">{viewMode === "calendar" ? "Invoice Calendar" : "Recent Invoices"}</div>
             <div className="search-box">
               <i className="ti ti-search" />
               <input
@@ -932,6 +1020,22 @@ export default function InvoicesPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
+            </div>
+            <div className="view-toggle">
+              <button
+                type="button"
+                className={`view-toggle-btn${viewMode === "list" ? " active" : ""}`}
+                onClick={() => setViewMode("list")}
+              >
+                <i className="ti ti-list" /> List
+              </button>
+              <button
+                type="button"
+                className={`view-toggle-btn${viewMode === "calendar" ? " active" : ""}`}
+                onClick={() => setViewMode("calendar")}
+              >
+                <i className="ti ti-calendar" /> Calendar
+              </button>
             </div>
             <button
               type="button"
@@ -954,140 +1058,227 @@ export default function InvoicesPage() {
               </Show>
             </div>
           </div>
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Invoice</th>
-                  <th>Client</th>
-                  <th>Date</th>
-                  <th>Due</th>
-                  <th>Amount</th>
-                  <th>Status</th>
-                  <th style={{ width: 100 }} />
-                </tr>
-              </thead>
-              <tbody>
-                {filteredInvoices.length === 0 ? (
-                  <tr className="empty-row">
-                    <td colSpan={7}>No invoices match your search.</td>
-                  </tr>
-                ) : (
-                  currentPageInvoices.map((invoice) => (
-                    <tr key={invoice.invoice_id} onClick={() => openDetailsModal(invoice)}>
-                      <td>
-                        <div className="client-cell">
-                          <div>
-                            <div className="client-name">{formatInvoiceId(invoice.invoice_id)}</div>
-                            <div className="client-id">{formatDisplayDate(invoice.invoice_date)}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td>{invoice.client_name}</td>
-                      <td>{formatDisplayDate(invoice.invoice_date)}</td>
-                      <td>{formatDisplayDate(invoice.due_date)}</td>
-                      <td className="amount-cell">{formatCurrency(invoice.total_amount)}</td>
-                      <td>
-                        <span className={`badge ${statusBadgeClass(invoice.status)}`}>
-                          {formatInvoiceStatus(invoice.status)}
-                        </span>
-                      </td>
-                      <td>
-                        <Show when={(has) => has({ role: "org:admin" })}>
-                          <div className="action-dots">
-                            <button
-                              type="button"
-                              className="action-btn"
-                              title="Edit Invoice"
-                              disabled={!canEditInvoice(invoice)}
-                              onClick={(e) => {
-                                stopPropagation(e);
-                                openEditModal(invoice);
-                              }}
-                            >
-                              <i className="ti ti-edit" />
-                            </button>
-                            <button
-                              type="button"
-                              className="action-btn"
-                              title="Void Invoice"
-                              disabled={!canVoidInvoice(invoice)}
-                              onClick={(e) => {
-                                stopPropagation(e);
-                                openVoidMenu(invoice);
-                              }}
-                            >
-                              <i className="ti ti-trash" />
-                            </button>
-                            <button
-                              type="button"
-                              className="action-btn"
-                              title="Generate PDF"
-                              disabled={invoice.status === "voided" || pdfLoadingId === invoice.invoice_id}
-                              onClick={(e) => {
-                                stopPropagation(e);
-                                openPdfPreviewMenu(invoice);
-                              }}
-                            >
-                              <i className={pdfLoadingId === invoice.invoice_id ? "ti ti-loader" : "ti ti-file-type-pdf"} />
-                            </button>
-                            <button
-                              type="button"
-                              className="action-btn"
-                              title="Send Manual Reminder"
-                              disabled={invoice.status === "voided"}
-                              onClick={(e) => {
-                                stopPropagation(e);
-                                openReminderMenu(invoice, e);
-                              }}
-                            >
-                              <i className="ti ti-mail-forward" />
-                            </button>
-                          </div>
-                        </Show>
-                      </td>
+
+          {viewMode === "list" ? (
+            <>
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Invoice</th>
+                      <th>Client</th>
+                      <th>Date</th>
+                      <th>Due</th>
+                      <th>Amount</th>
+                      <th>Status</th>
+                      <th style={{ width: 100 }} />
                     </tr>
-                  ))
+                  </thead>
+                  <tbody>
+                    {filteredInvoices.length === 0 ? (
+                      <tr className="empty-row">
+                        <td colSpan={7}>No invoices match your search.</td>
+                      </tr>
+                    ) : (
+                      currentPageInvoices.map((invoice) => (
+                        <tr key={invoice.invoice_id} onClick={() => openDetailsModal(invoice)}>
+                          <td>
+                            <div className="client-cell">
+                              <div>
+                                <div className="client-name">{formatInvoiceId(invoice.invoice_id)}</div>
+                                <div className="client-id">{formatDisplayDate(invoice.invoice_date)}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td>{invoice.client_name}</td>
+                          <td>{formatDisplayDate(invoice.invoice_date)}</td>
+                          <td>{formatDisplayDate(invoice.due_date)}</td>
+                          <td className="amount-cell">{formatCurrency(invoice.total_amount)}</td>
+                          <td>
+                            <span className={`badge ${statusBadgeClass(invoice.status)}`}>
+                              {formatInvoiceStatus(invoice.status)}
+                            </span>
+                          </td>
+                          <td>
+                            <Show when={(has) => has({ role: "org:admin" })}>
+                              <div className="action-dots">
+                                <button
+                                  type="button"
+                                  className="action-btn"
+                                  title="Edit Invoice"
+                                  disabled={!canEditInvoice(invoice)}
+                                  onClick={(e) => {
+                                    stopPropagation(e);
+                                    openEditModal(invoice);
+                                  }}
+                                >
+                                  <i className="ti ti-edit" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="action-btn"
+                                  title="Void Invoice"
+                                  disabled={!canVoidInvoice(invoice)}
+                                  onClick={(e) => {
+                                    stopPropagation(e);
+                                    openVoidMenu(invoice);
+                                  }}
+                                >
+                                  <i className="ti ti-trash" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="action-btn"
+                                  title="Generate PDF"
+                                  disabled={invoice.status === "voided" || pdfLoadingId === invoice.invoice_id}
+                                  onClick={(e) => {
+                                    stopPropagation(e);
+                                    openPdfPreviewMenu(invoice);
+                                  }}
+                                >
+                                  <i className={pdfLoadingId === invoice.invoice_id ? "ti ti-loader" : "ti ti-file-type-pdf"} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="action-btn"
+                                  title="Send Manual Reminder"
+                                  disabled={invoice.status === "voided"}
+                                  onClick={(e) => {
+                                    stopPropagation(e);
+                                    openReminderMenu(invoice, e);
+                                  }}
+                                >
+                                  <i className="ti ti-mail-forward" />
+                                </button>
+                              </div>
+                            </Show>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <div className="table-footer">
+                <span className="footer-meta">
+                  Showing <b>{visibleInvoiceStart}-{visibleInvoiceEnd}</b> of {filteredInvoices.length} invoices
+                </span>
+                <div className="page-nav">
+                  <button
+                    type="button"
+                    className="page-btn"
+                    onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                    disabled={activeInvoicePage === 1}
+                    aria-label="Previous invoice page"
+                  >
+                    <i className="ti ti-chevron-left" style={{ fontSize: 13 }} />
+                  </button>
+                  {Array.from({ length: totalInvoicePages }, (_, index) => index + 1).map((page) => (
+                    <button
+                      key={page}
+                      type="button"
+                      className={`page-btn${activeInvoicePage === page ? " active" : ""}`}
+                      onClick={() => setCurrentPage(page)}
+                      aria-current={activeInvoicePage === page ? "page" : undefined}
+                    >
+                      {page}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="page-btn"
+                    onClick={() => setCurrentPage((page) => Math.min(totalInvoicePages, page + 1))}
+                    disabled={activeInvoicePage === totalInvoicePages}
+                    aria-label="Next invoice page"
+                  >
+                    <i className="ti ti-chevron-right" style={{ fontSize: 13 }} />
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="calendar-view">
+              <div className="calendar-toolbar">
+                <div>
+                  <div className="calendar-title">{getCalendarMonthLabel(calendarMonth)}</div>
+                  <div className="calendar-subtitle">
+                    {calendarMonthInvoices.length === 0
+                      ? "No invoices due this month"
+                      : `${calendarMonthInvoices.length} invoice${calendarMonthInvoices.length === 1 ? "" : "s"} due this month`}
+                  </div>
+                </div>
+                <div className="calendar-nav">
+                  <button type="button" className="calendar-nav-btn" onClick={() => moveCalendarMonth(-1)}>
+                    <i className="ti ti-chevron-left" /> Prev
+                  </button>
+                  <button type="button" className="calendar-nav-btn" onClick={() => setCalendarMonth(new Date())}>
+                    Today
+                  </button>
+                  <button type="button" className="calendar-nav-btn" onClick={() => moveCalendarMonth(1)}>
+                    Next <i className="ti ti-chevron-right" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="calendar-grid">
+                {calendarDayNames.map((dayName) => (
+                  <div key={dayName} className="calendar-weekday">
+                    {dayName}
+                  </div>
+                ))}
+
+                {calendarWeeks.map((week, weekIndex) =>
+                  week.map((day, dayIndex) => {
+                    if (!day) {
+                      return <div key={`empty-${weekIndex}-${dayIndex}`} className="calendar-day calendar-day-empty" />;
+                    }
+
+                    const dayInvoices = calendarMonthInvoices.filter((invoice) => isSameCalendarDay(invoice.due_date, day));
+                    const dayKey = day.toDateString();
+                    const now = new Date();
+                    const isToday = day.getFullYear() === now.getFullYear()
+                      && day.getMonth() === now.getMonth()
+                      && day.getDate() === now.getDate();
+
+                    return (
+                      <div key={dayKey} className={`calendar-day${isToday ? " today" : ""}`}>
+                        <div className="calendar-day-head">
+                          <span className="calendar-day-number">{day.getDate()}</span>
+                          <span className="calendar-day-count">{dayInvoices.length}</span>
+                        </div>
+
+                        <div className="calendar-day-list">
+                          {dayInvoices.slice(0, 3).map((invoice) => (
+                            <button
+                              key={invoice.invoice_id}
+                              type="button"
+                              className="calendar-invoice-chip"
+                              onClick={() => openDetailsModal(invoice)}
+                            >
+                              <div className="calendar-invoice-chip-top">
+                                <span className="calendar-invoice-id">{formatInvoiceId(invoice.invoice_id)}</span>
+                                <span className={`badge ${statusBadgeClass(invoice.status)}`}>
+                                  {formatInvoiceStatus(invoice.status)}
+                                </span>
+                              </div>
+                              <div className="calendar-invoice-chip-meta">
+                                <span>{invoice.client_name}</span>
+                                <span className="amount-cell">{formatCurrency(invoice.total_amount)}</span>
+                              </div>
+                            </button>
+                          ))}
+
+                          {dayInvoices.length > 3 && (
+                            <div className="calendar-more">+{dayInvoices.length - 3} more</div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }),
                 )}
-              </tbody>
-            </table>
-          </div>
-          <div className="table-footer">
-            <span className="footer-meta">
-              Showing <b>{visibleInvoiceStart}-{visibleInvoiceEnd}</b> of {filteredInvoices.length} invoices
-            </span>
-            <div className="page-nav">
-              <button
-                type="button"
-                className="page-btn"
-                onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-                disabled={activeInvoicePage === 1}
-                aria-label="Previous invoice page"
-              >
-                <i className="ti ti-chevron-left" style={{ fontSize: 13 }} />
-              </button>
-              {Array.from({ length: totalInvoicePages }, (_, index) => index + 1).map((page) => (
-                <button
-                  key={page}
-                  type="button"
-                  className={`page-btn${activeInvoicePage === page ? " active" : ""}`}
-                  onClick={() => setCurrentPage(page)}
-                  aria-current={activeInvoicePage === page ? "page" : undefined}
-                >
-                  {page}
-                </button>
-              ))}
-              <button
-                type="button"
-                className="page-btn"
-                onClick={() => setCurrentPage((page) => Math.min(totalInvoicePages, page + 1))}
-                disabled={activeInvoicePage === totalInvoicePages}
-                aria-label="Next invoice page"
-              >
-                <i className="ti ti-chevron-right" style={{ fontSize: 13 }} />
-              </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
 
@@ -1283,7 +1474,6 @@ export default function InvoicesPage() {
               <i className="ti ti-x" style={{ fontSize: 15 }} />
             </button>
           </div>
-
           <div className="modal-body pdf-preview-body">
             {pdfPreviewInvoice && (
               <div className="pdf-preview-layout">
@@ -1914,6 +2104,13 @@ export default function InvoicesPage() {
                   onClick={() => setDraftSortBy("name")}
                 >
                   <i className="ti ti-user" /> Name
+                </button>
+                <button
+                  type="button"
+                  className={`filter-option-card${draftSortBy === "status" ? " selected" : ""}`}
+                  onClick={() => setDraftSortBy("status")}
+                >
+                  <i className="ti ti-badge" /> Status
                 </button>
               </div>
             </div>
