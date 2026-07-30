@@ -272,7 +272,7 @@ export default function ClientsPage() {
         return Boolean(dueDate)
           && dueDate > today
           && dueDate <= cutoff
-          && !["paid", "voided", "cancelled"].includes(invoice.status);
+          && !["paid", "voided"].includes(invoice.status);
       })
       .reduce((total, invoice) => total + Number(invoice.total_amount || 0), 0);
   }, [organizationInvoices]);

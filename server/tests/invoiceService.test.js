@@ -23,7 +23,7 @@ test('normalizeInvoicePayload maps frontend invoice data into database fields', 
   assert.equal(payload.company_id, 7);
   assert.equal(payload.created_by, 19);
   assert.equal(payload.updated_by, 19);
-  assert.equal(payload.status, 'partial');
+  assert.equal(payload.status, 'unpaid');
   assert.deepEqual(payload.items, [
     {
       item_type: 'product',
@@ -50,7 +50,7 @@ test('normalizeInvoicePayload maps frontend invoice data into database fields', 
   ]);
 });
 
-test('normalizeInvoicePayload preserves voided invoices and ignores overdue selection', () => {
+test('normalizeInvoicePayload preserves voided invoices and handles overdue selection', () => {
   const payload = normalizeInvoicePayload(
     {
       customer_id: 42,
@@ -64,6 +64,6 @@ test('normalizeInvoicePayload preserves voided invoices and ignores overdue sele
     { companyId: 7, userId: 19, internalUserId: 19 },
   );
 
-  assert.equal(payload.status, 'partial');
+  assert.equal(payload.status, 'overdue');
   assert.equal(payload.void_reason, 'Duplicate invoice');
 });

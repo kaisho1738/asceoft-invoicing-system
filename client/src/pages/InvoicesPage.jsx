@@ -215,8 +215,7 @@ function serviceChargeLabel(frequency) {
 function statusBadgeClass(status) {
   if (status === "paid") return "badge-paid";
   if (status === "overdue") return "badge-overdue";
-  if (status === "partial") return "badge-pending";
-  if (status === "not sent") return "badge-not-sent";
+  if (status === "unpaid") return "badge-unpaid";
   if (status === "voided") return "badge-ind";
   return "badge-ind";
 }
@@ -224,19 +223,17 @@ function statusBadgeClass(status) {
 function formatInvoiceStatus(status) {
   if (status === "paid") return "Paid";
   if (status === "overdue") return "Overdue";
-  if (status === "partial") return "Partial";
-  if (status === "not sent") return "Not sent";
+  if (status === "unpaid") return "Unpaid";
   if (status === "voided") return "Voided";
-  if (status === "cancelled") return "Cancelled";
-  return status || "Partial";
+  return status || "Unpaid";
 }
 
 function canEditInvoice(invoice) {
-  return invoice?.status === "not sent";
+  return invoice?.status === "unpaid";
 }
 
 function canVoidInvoice(invoice) {
-  return invoice?.status === "not sent";
+  return invoice?.status === "unpaid";
 }
 
 export default function InvoicesPage() {
@@ -274,7 +271,7 @@ export default function InvoicesPage() {
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [editingInvoiceId, setEditingInvoiceId] = useState(null);
-  const [invoiceStatus, setInvoiceStatus] = useState("partial");
+  const [invoiceStatus, setInvoiceStatus] = useState("unpaid");
   const refreshMessageTimer = useRef(null);
 
   const [filterModalOpen, setFilterModalOpen] = useState(false);
@@ -375,11 +372,6 @@ export default function InvoicesPage() {
     setCurrentPage((page) => Math.min(page, totalInvoicePages));
   }, [totalInvoicePages]);
 
-  const partialCount = useMemo(
-    () => invoices.filter((inv) => inv.status === "partial").length,
-    [invoices],
-  );
-
   const overdueTotal = useMemo(
     () =>
       invoices
@@ -397,7 +389,7 @@ export default function InvoicesPage() {
         return Boolean(dueDate)
           && dueDate > today
           && dueDate <= cutoff
-          && !["paid", "voided", "cancelled"].includes(invoice.status);
+          && !["paid", "voided"].includes(invoice.status);
       })
       .reduce((sum, invoice) => sum + Number(invoice.total_amount || 0), 0);
   }, [invoices]);
@@ -458,7 +450,7 @@ export default function InvoicesPage() {
     setInvoiceDate(todayISO());
     setDueDate(addDaysISO(30));
     setLineItems([createLineItem()]);
-    setInvoiceStatus("partial");
+    setInvoiceStatus("unpaid");
     setEditingInvoiceId(null);
     setSendReminderImmediately(false);
     setVoidReason("");
@@ -681,7 +673,7 @@ export default function InvoicesPage() {
         invoice_date: invoiceDate,
         due_date: dueDate,
         total_amount: total,
-        status: editingInvoiceId ? invoiceStatus : getEffectiveInvoiceStatus("partial"),
+        status: editingInvoiceId ? invoiceStatus : getEffectiveInvoiceStatus("unpaid"),
         items: validItems,
         send_reminder_immediately: !editingInvoiceId && sendReminderImmediately,
       };
@@ -820,7 +812,7 @@ export default function InvoicesPage() {
     setSelectedClientId(String(invoice.customer_id ?? invoice.client_id ?? ""));
     setInvoiceDate(invoice.invoice_date);
     setDueDate(invoice.due_date);
-    setInvoiceStatus(invoice.status === "not sent" ? "partial" : invoice.status);
+    setInvoiceStatus(invoice.status);
     setEditingInvoiceId(invoice.invoice_id);
     setSendReminderImmediately(false);
     setVoidReason(invoice.void_reason || "");
@@ -834,7 +826,7 @@ export default function InvoicesPage() {
 
   function handleEditClick() {
     if (!canEditInvoice(selectedInvoice)) {
-      setError("Only not sent invoices can be edited");
+      setError("Only unpaid invoices can be edited");
       return;
     }
     openEditModal(selectedInvoice);
@@ -842,7 +834,7 @@ export default function InvoicesPage() {
 
   function openVoidMenu(invoice) {
     if (!canVoidInvoice(invoice)) {
-      setError("Only not sent invoices can be voided");
+      setError("Only unpaid invoices can be voided");
       return;
     }
 
@@ -918,10 +910,6 @@ export default function InvoicesPage() {
           <div className="stat-card">
             <div className="stat-label">Total Invoices</div>
             <div className="stat-value">{invoices.length}</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-label">Partial Invoices</div>
-            <div className="stat-value">{partialCount}</div>
           </div>
           <div className="stat-card">
             <div className="stat-label">Expected in 7 days</div>
@@ -1782,7 +1770,7 @@ export default function InvoicesPage() {
                         value={invoiceStatus}
                         onChange={(e) => setInvoiceStatus(e.target.value)}
                       >
-                        <option value="partial">Partial</option>
+                        <option value="unpaid">Unpaid</option>
                         <option value="paid">Paid</option>
                       </select>
                     </div>

@@ -720,7 +720,7 @@ tbody td {
   color: #854f0b;
 }
 
-.badge-not-sent {
+.badge-unpaid {
   background: #f3d6cf;
   color: #af0f1dd3;
 }
@@ -3103,7 +3103,6 @@ tbody td {
   color: #991B1B;
 }
 
-.ib-status-partial,
 .ib-status-pending {
   background: #FEF3C7;
   color: #92400E;

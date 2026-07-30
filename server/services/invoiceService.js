@@ -57,7 +57,7 @@ function getDisplayInvoiceStatus(invoice, hasReminders) {
     }
 
     if (!hasReminders) {
-        return 'not sent';
+        return 'unpaid';
     }
 
     if (storedStatus === 'paid') {
@@ -68,7 +68,7 @@ function getDisplayInvoiceStatus(invoice, hasReminders) {
         return 'overdue';
     }
 
-    return storedStatus || 'partial';
+    return storedStatus || 'unpaid';
 }
 
 function normalizeInvoiceItems(items = []) {
@@ -101,26 +101,25 @@ function normalizeInvoiceItems(items = []) {
 }
 
 function normalizeStatus(status) {
-    if (!status) return 'partial';
+    if (!status) return 'unpaid';
     const statusMap = {
-        'pending': 'partial',
-        'partial': 'partial',
+        'pending': 'unpaid',
+        'partial': 'unpaid',
         'paid': 'paid',
-        'not sent': 'partial',
+        'not sent': 'unpaid',
+        'unpaid': 'unpaid',
         'voided': 'voided',
         'cancelled': 'voided',
-        'overdue': 'partial',
+        'overdue': 'overdue',
     };
     const normalized = String(status).trim().toLowerCase();
-    return statusMap[normalized] || 'partial';
+    return statusMap[normalized] || 'unpaid';
 }
 
 function normalizeStoredStatus(status) {
-    if (!status) return 'partial';
+    if (!status) return 'unpaid';
     const normalized = String(status).trim().toLowerCase();
     if (normalized === 'cancelled') return 'voided';
-    if (normalized === 'not sent') return 'partial';
-    if (normalized === 'overdue') return 'partial';
     return normalized;
 }
 
@@ -216,8 +215,8 @@ export async function updateInvoice(userId, invoiceId, body) {
     }
 
     const hasReminders = (await reminderRepo.findByInvoiceId(invoiceId)).length > 0;
-    if (getDisplayInvoiceStatus(existingInvoice, hasReminders) !== 'not sent') {
-        throw Object.assign(new Error('Only not sent invoices can be edited'), { statusCode: 409 });
+    if (getDisplayInvoiceStatus(existingInvoice, hasReminders) !== 'unpaid') {
+        throw Object.assign(new Error('Only unpaid invoices can be edited'), { statusCode: 409 });
     }
 
     const internalUserId = await getUserInternalId(userId);
@@ -235,8 +234,8 @@ export async function deleteInvoice(userId, invoiceId) {
     }
 
     const hasReminders = (await reminderRepo.findByInvoiceId(invoiceId)).length > 0;
-    if (getDisplayInvoiceStatus(existingInvoice, hasReminders) !== 'not sent') {
-        throw Object.assign(new Error('Only not sent invoices can be deleted'), { statusCode: 409 });
+    if (getDisplayInvoiceStatus(existingInvoice, hasReminders) !== 'unpaid') {
+        throw Object.assign(new Error('Only unpaid invoices can be deleted'), { statusCode: 409 });
     }
 
     await invoiceRepo.remove(invoiceId);
@@ -286,7 +285,7 @@ export async function voidInvoice(userId, invoiceId, body = {}) {
         invoice_date: existingInvoice.invoice_date,
         due_date: existingInvoice.due_date,
         total_amount: existingInvoice.total_amount,
-        status: 'partial',
+        status: 'unpaid',
         created_by: internalUserId,
         updated_by: internalUserId,
         items: invoiceItems,
