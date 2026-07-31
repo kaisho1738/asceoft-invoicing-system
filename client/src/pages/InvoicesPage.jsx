@@ -419,6 +419,11 @@ export default function InvoicesPage() {
     [filteredInvoices, calendarMonth],
   );
 
+  const monthTotalDue = useMemo(
+    () => calendarMonthInvoices.reduce((sum, invoice) => sum + Number(invoice.total_amount || 0), 0),
+    [calendarMonthInvoices],
+  );
+
   const selectedDayInvoices = useMemo(() => {
     if (!selectedCalendarDay) return [];
     return calendarMonthInvoices.filter((invoice) => isSameCalendarDay(invoice.due_date, selectedCalendarDay));
@@ -1208,10 +1213,15 @@ export default function InvoicesPage() {
               <div className="calendar-toolbar">
                 <div>
                   <div className="calendar-title">{getCalendarMonthLabel(calendarMonth)}</div>
-                  <div className="calendar-subtitle">
-                    {calendarMonthInvoices.length === 0
-                      ? "No invoices due this month"
-                      : `${calendarMonthInvoices.length} invoice${calendarMonthInvoices.length === 1 ? "" : "s"} due this month`}
+                  <div className="calendar-summary">
+                    <span className="calendar-summary-item">
+                      <span className="calendar-summary-label">Total Invoices</span>
+                      <span className="calendar-summary-value">{calendarMonthInvoices.length}</span>
+                    </span>
+                    <span className="calendar-summary-item">
+                      <span className="calendar-summary-label">Total Due</span>
+                      <span className="calendar-summary-value">{formatCurrency(monthTotalDue)}</span>
+                    </span>
                   </div>
                 </div>
                 <div className="calendar-nav">
