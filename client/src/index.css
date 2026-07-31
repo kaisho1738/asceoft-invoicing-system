@@ -632,16 +632,81 @@ button {
   color: #ffffff;
 }
 
+.invoice-view-card.calendar-active {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .calendar-view {
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: 0 0 18px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.calendar-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: 12px;
 }
 
 .calendar-scroll {
-  overflow-x: auto;
+  overflow: auto;
   padding-bottom: 4px;
+  flex: 1;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+.calendar-sidebar {
+  flex: 0 0 300px;
+  min-width: 0;
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: #fafaf8;
+  margin: 0 20px 4px 0;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.calendar-sidebar-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.calendar-sidebar-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  letter-spacing: -0.2px;
+}
+
+.calendar-sidebar-subtitle {
+  font-size: 11.5px;
+  color: var(--color-text-tertiary);
+}
+
+.calendar-sidebar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.calendar-sidebar-empty {
+  font-size: 12px;
+  color: var(--color-text-tertiary);
+  padding: 12px 2px;
 }
 
 .calendar-toolbar {
@@ -719,6 +784,13 @@ button {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.calendar-day:hover {
+  border-color: #c7cbe9;
+  background: #fcfcff;
 }
 
 .calendar-day.today {
@@ -726,9 +798,21 @@ button {
   box-shadow: inset 0 0 0 1px rgba(99, 102, 241, 0.18);
 }
 
+.calendar-day.selected {
+  border-color: #6366f1;
+  background: #f5f5ff;
+  box-shadow: inset 0 0 0 1px rgba(99, 102, 241, 0.28);
+}
+
 .calendar-day-empty {
   background: #fbfbfa;
   border-style: dashed;
+  cursor: default;
+}
+
+.calendar-day-empty:hover {
+  background: #fbfbfa;
+  border-color: var(--color-border);
 }
 
 .calendar-day-head {
@@ -751,6 +835,46 @@ button {
   background: #f5f5f2;
   border-radius: 999px;
   padding: 2px 7px;
+}
+
+.calendar-day-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.calendar-dot {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: #ffffff;
+  line-height: 1;
+}
+
+.calendar-dot.dot-paid {
+  background: #3b6d11;
+  color: #ffffff;
+}
+
+.calendar-dot.dot-overdue {
+  background: #af0f1d;
+  color: #ffffff;
+}
+
+.calendar-dot.dot-unpaid {
+  background: #c05621;
+  color: #ffffff;
+}
+
+.calendar-dot.dot-voided {
+  background: #6b7280;
+  color: #ffffff;
 }
 
 .calendar-day-list {

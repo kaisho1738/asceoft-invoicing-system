@@ -344,6 +344,7 @@ export default function InvoicesPage() {
   const [draftSortOrder, setDraftSortOrder] = useState("desc");
   const [viewMode, setViewMode] = useState("list");
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
+  const [selectedCalendarDay, setSelectedCalendarDay] = useState(null);
 
   function openFilterModal() {
     setDraftSortBy(sortBy);
@@ -418,6 +419,11 @@ export default function InvoicesPage() {
     [filteredInvoices, calendarMonth],
   );
 
+  const selectedDayInvoices = useMemo(() => {
+    if (!selectedCalendarDay) return [];
+    return calendarMonthInvoices.filter((invoice) => isSameCalendarDay(invoice.due_date, selectedCalendarDay));
+  }, [calendarMonthInvoices, selectedCalendarDay]);
+
   const calendarWeeks = useMemo(() => {
     const year = calendarMonth.getFullYear();
     const month = calendarMonth.getMonth();
@@ -449,6 +455,7 @@ export default function InvoicesPage() {
   const calendarDayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
   function moveCalendarMonth(offset) {
+    setSelectedCalendarDay(null);
     setCalendarMonth((currentMonth) => new Date(currentMonth.getFullYear(), currentMonth.getMonth() + offset, 1));
   }
 
@@ -1009,7 +1016,7 @@ export default function InvoicesPage() {
           </div>
         </div>
 
-        <div className="table-card invoice-view-card">
+        <div className={`table-card invoice-view-card${viewMode === "calendar" ? " calendar-active" : ""}`}>
           <div className="table-header invoice-view-header">
             <div className="table-title">{viewMode === "calendar" ? "Invoice Calendar" : "Recent Invoices"}</div>
             <div className="search-box">
@@ -1211,7 +1218,14 @@ export default function InvoicesPage() {
                   <button type="button" className="calendar-nav-btn" onClick={() => moveCalendarMonth(-1)}>
                     <i className="ti ti-chevron-left" /> Prev
                   </button>
-                  <button type="button" className="calendar-nav-btn" onClick={() => setCalendarMonth(new Date())}>
+                  <button
+                    type="button"
+                    className="calendar-nav-btn"
+                    onClick={() => {
+                      setSelectedCalendarDay(null);
+                      setCalendarMonth(new Date());
+                    }}
+                  >
                     Today
                   </button>
                   <button type="button" className="calendar-nav-btn" onClick={() => moveCalendarMonth(1)}>
@@ -1220,62 +1234,124 @@ export default function InvoicesPage() {
                 </div>
               </div>
 
-              <div className="calendar-grid">
-                {calendarDayNames.map((dayName) => (
-                  <div key={dayName} className="calendar-weekday">
-                    {dayName}
-                  </div>
-                ))}
-
-                {calendarWeeks.map((week, weekIndex) =>
-                  week.map((day, dayIndex) => {
-                    if (!day) {
-                      return <div key={`empty-${weekIndex}-${dayIndex}`} className="calendar-day calendar-day-empty" />;
-                    }
-
-                    const dayInvoices = calendarMonthInvoices.filter((invoice) => isSameCalendarDay(invoice.due_date, day));
-                    const dayKey = day.toDateString();
-                    const now = new Date();
-                    const isToday = day.getFullYear() === now.getFullYear()
-                      && day.getMonth() === now.getMonth()
-                      && day.getDate() === now.getDate();
-
-                    return (
-                      <div key={dayKey} className={`calendar-day${isToday ? " today" : ""}`}>
-                        <div className="calendar-day-head">
-                          <span className="calendar-day-number">{day.getDate()}</span>
-                          <span className="calendar-day-count">{dayInvoices.length}</span>
-                        </div>
-
-                        <div className="calendar-day-list">
-                          {dayInvoices.slice(0, 3).map((invoice) => (
-                            <button
-                              key={invoice.invoice_id}
-                              type="button"
-                              className="calendar-invoice-chip"
-                              onClick={() => openDetailsModal(invoice)}
-                            >
-                              <div className="calendar-invoice-chip-top">
-                                <span className="calendar-invoice-id">{formatInvoiceId(invoice.invoice_id)}</span>
-                                <span className={`badge ${statusBadgeClass(invoice.status)}`}>
-                                  {formatInvoiceStatus(invoice.status)}
-                                </span>
-                              </div>
-                              <div className="calendar-invoice-chip-meta">
-                                <span>{invoice.client_name}</span>
-                                <span className="amount-cell">{formatCurrency(invoice.total_amount)}</span>
-                              </div>
-                            </button>
-                          ))}
-
-                          {dayInvoices.length > 3 && (
-                            <div className="calendar-more">+{dayInvoices.length - 3} more</div>
-                          )}
-                        </div>
+              <div className="calendar-body">
+                <div className="calendar-scroll">
+                  <div className="calendar-grid">
+                    {calendarDayNames.map((dayName) => (
+                      <div key={dayName} className="calendar-weekday">
+                        {dayName}
                       </div>
-                    );
-                  }),
-                )}
+                    ))}
+
+                    {calendarWeeks.map((week, weekIndex) =>
+                      week.map((day, dayIndex) => {
+                        if (!day) {
+                          return <div key={`empty-${weekIndex}-${dayIndex}`} className="calendar-day calendar-day-empty" />;
+                        }
+
+                        const dayInvoices = calendarMonthInvoices.filter((invoice) => isSameCalendarDay(invoice.due_date, day));
+                        const dayKey = day.toDateString();
+                        const now = new Date();
+                        const isToday = day.getFullYear() === now.getFullYear()
+                          && day.getMonth() === now.getMonth()
+                          && day.getDate() === now.getDate();
+
+                        const isSelectedDay = Boolean(
+                          selectedCalendarDay
+                          && selectedCalendarDay.getFullYear() === day.getFullYear()
+                          && selectedCalendarDay.getMonth() === day.getMonth()
+                          && selectedCalendarDay.getDate() === day.getDate(),
+                        );
+
+                        const dayStatusCounts = ["paid", "overdue", "unpaid", "voided"]
+                          .map((status) => ({
+                            status,
+                            count: dayInvoices.filter((invoice) => invoice.status === status).length,
+                          }))
+                          .filter((entry) => entry.count > 0);
+
+                        return (
+                          <div
+                            key={dayKey}
+                            className={`calendar-day${isToday ? " today" : ""}${isSelectedDay ? " selected" : ""}`}
+                            onClick={() => setSelectedCalendarDay(day)}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                setSelectedCalendarDay(day);
+                              }
+                            }}
+                          >
+                            <div className="calendar-day-head">
+                              <span className="calendar-day-number">{day.getDate()}</span>
+                              <span className="calendar-day-count">{dayInvoices.length}</span>
+                            </div>
+
+                            <div className="calendar-day-dots">
+                              {dayStatusCounts.map(({ status, count }) => (
+                                <span
+                                  key={status}
+                                  className={`calendar-dot dot-${status}`}
+                                  title={`${formatInvoiceStatus(status)}: ${count}`}
+                                >
+                                  {count}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      }),
+                    )}
+                  </div>
+                </div>
+                <aside className="calendar-sidebar">
+                  <div className="calendar-sidebar-header">
+                    <div className="calendar-sidebar-title">
+                      {selectedCalendarDay
+                        ? selectedCalendarDay.toLocaleDateString("en-US", {
+                          weekday: "long",
+                          month: "long",
+                          day: "numeric",
+                          year: "numeric",
+                        })
+                        : "Day Details"}
+                    </div>
+                    <div className="calendar-sidebar-subtitle">
+                      {selectedCalendarDay
+                        ? `${selectedDayInvoices.length} invoice${selectedDayInvoices.length === 1 ? "" : "s"} due`
+                        : "Select a day on the calendar to view its invoices"}
+                    </div>
+                  </div>
+                  <div className="calendar-sidebar-list">
+                    {selectedCalendarDay && selectedDayInvoices.length > 0
+                      ? selectedDayInvoices.map((invoice) => (
+                        <button
+                          key={invoice.invoice_id}
+                          type="button"
+                          className="calendar-invoice-chip"
+                          onClick={() => openDetailsModal(invoice)}
+                        >
+                          <div className="calendar-invoice-chip-top">
+                            <span className="calendar-invoice-id">{formatInvoiceId(invoice.invoice_id)}</span>
+                            <span className={`badge ${statusBadgeClass(invoice.status)}`}>
+                              {formatInvoiceStatus(invoice.status)}
+                            </span>
+                          </div>
+                          <div className="calendar-invoice-chip-meta">
+                            <span>{invoice.client_name}</span>
+                            <span className="amount-cell">{formatCurrency(invoice.total_amount)}</span>
+                          </div>
+                        </button>
+                      ))
+                      : (
+                        <div className="calendar-sidebar-empty">
+                          {selectedCalendarDay ? "No invoices due on this day." : "Click any date to see its invoices here."}
+                        </div>
+                      )}
+                  </div>
+                </aside>
               </div>
             </div>
           )}
