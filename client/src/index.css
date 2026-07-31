@@ -3738,3 +3738,128 @@ tbody td {
   font-size: 15px;
   color: #5ECC78;
 }
+
+/* ============================ SETTINGS ============================ */
+.settings-layout {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+
+.settings-sidebar {
+  width: 230px;
+  flex-shrink: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: 8px;
+  position: sticky;
+  top: 0;
+}
+
+.settings-sidebar-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  padding: 10px 12px 8px;
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  text-align: left;
+  transition: background 0.12s, color 0.12s;
+}
+
+.settings-nav-item i {
+  font-size: 16px;
+  color: var(--color-text-tertiary);
+}
+
+.settings-nav-item:hover {
+  background: #f4f4f2;
+  color: var(--color-text-primary);
+}
+
+.settings-nav-item.active {
+  background: #1a1a1a;
+  color: #fff;
+}
+
+.settings-nav-item.active i {
+  color: #fff;
+}
+
+.settings-main {
+  flex: 1;
+  min-width: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.settings-tab {
+  padding: 24px;
+}
+
+.settings-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.settings-header-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  letter-spacing: -0.3px;
+}
+
+.settings-header-subtitle {
+  font-size: 13px;
+  color: var(--color-text-tertiary);
+  margin-top: 3px;
+}
+
+.settings-header-actions {
+  display: flex;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.settings-placeholder {
+  padding: 60px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--color-text-tertiary);
+}
+
+.settings-placeholder i {
+  font-size: 32px;
+}
+
+.settings-placeholder p {
+  font-size: 13px;
+}

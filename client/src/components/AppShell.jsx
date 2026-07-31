@@ -28,6 +28,7 @@ export default function AppShell({
   const location = useLocation();
   const isClients = location.pathname === "/";
   const isInvoices = location.pathname === "/invoices";
+  const isSettings = location.pathname === "/settings";
 
   return (
     <div className="app-root">
@@ -61,7 +62,11 @@ export default function AppShell({
             <span className="nav-badge">{invoiceCount}</span>
           </button>
           <div className="nav-label nav-label-spaced">System</div>
-          <button type="button" className="nav-item">
+          <button
+            type="button"
+            className={`nav-item${isSettings ? " active" : ""}`}
+            onClick={() => navigate("/settings")}
+          >
             <i className="ti ti-settings" /> <span>Settings</span>
           </button>
         </nav>
