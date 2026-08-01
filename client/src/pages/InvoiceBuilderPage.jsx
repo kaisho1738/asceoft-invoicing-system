@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import html2pdf from "html2pdf.js";
 import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
-import { fetchInvoiceById } from "../api";
-import { sendInvoiceEmail } from "../api";
+import { fetchInvoiceById, sendInvoiceEmail, fetchCompanyBranding } from "../api";
 
 function fmt(n) {
   return "₱" + Number(n || 0).toLocaleString("en-PH");
@@ -515,11 +514,30 @@ export default function InvoiceBuilderPage() {
   const [invoice, setInvoice] = useState(null);
   const [activeTab, setActiveTab] = useState("template");
   const [activeTemplate, setActiveTemplate] = useState("minimal");
+  const [defaultTemplate, setDefaultTemplate] = useState(null);
   const [zoom, setZoom] = useState(100);
   const [previewOnly, setPreviewOnly] = useState(false);
   const [footerNote, setFooterNote] = useState("");
   const [pdfGenerating, setPdfGenerating] = useState(false);
   const paperRef = useRef(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadCompanyBranding() {
+      try {
+        const token = await getToken();
+        const branding = await fetchCompanyBranding(token);
+        if (isMounted && branding?.default_template) {
+          setDefaultTemplate(branding.default_template);
+          setActiveTemplate(branding.default_template);
+        }
+      } catch (err) {
+        console.error("Failed to load company branding in builder:", err);
+      }
+    }
+    loadCompanyBranding();
+    return () => { isMounted = false; };
+  }, [getToken]);
 
   async function handleSendInvoice() {
     if (!paperRef.current) return;
@@ -760,87 +778,109 @@ export default function InvoiceBuilderPage() {
                 <div className="ib-section">
                   <div className="ib-section-label">Choose Template</div>
                   <div className="ib-template-grid">
-                    {/* Minimal */}
-                    <div
-                      className={`ib-template-card${activeTemplate === "minimal" ? " selected" : ""}`}
-                      onClick={() => setActiveTemplate("minimal")}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => e.key === "Enter" && setActiveTemplate("minimal")}
-                    >
-                      <div className="ib-template-thumb">
-                        <div className="ib-tthumb-header" style={{ background: "#1a1a1a" }} />
-                        <div className="ib-tthumb-body">
-                          <div className="ib-tthumb-line" />
-                          <div className="ib-tthumb-line short" />
-                          <div style={{ height: 6 }} />
-                          <div className="ib-tthumb-line" />
-                          <div className="ib-tthumb-line" />
-                          <div className="ib-tthumb-line xshort" />
-                        </div>
-                      </div>
-                      <div className="ib-template-info">
-                        <div className="ib-template-name">Minimal</div>
-                        <div className="ib-template-desc">Clean, modern, no-frills layout</div>
-                      </div>
-                      {activeTemplate === "minimal" && (
-                        <div className="ib-template-badge"><i className="ti ti-check" /></div>
-                      )}
-                    </div>
+                    {[
+                      {
+                        id: "minimal",
+                        name: "Minimal",
+                        desc: "Clean, modern, no-frills layout",
+                        headerBg: "#1a1a1a",
+                        borderBottom: "none",
+                        bodyLines: [
+                          { type: "line" },
+                          { type: "line", short: true },
+                          { type: "space" },
+                          { type: "line" },
+                          { type: "line" },
+                          { type: "line", xshort: true },
+                        ]
+                      },
+                      {
+                        id: "classic",
+                        name: "Classic",
+                        desc: "Traditional structure, no logo layout",
+                        headerBg: "#555",
+                        borderBottom: "3px solid #1a1a1a",
+                        bodyLines: [
+                          { type: "line" },
+                          { type: "line", short: true },
+                          { type: "space" },
+                          { type: "line" },
+                          { type: "line" },
+                        ]
+                      },
+                      {
+                        id: "formal",
+                        name: "Formal",
+                        desc: "Corporate letterhead, official invoice layout",
+                        headerBg: "#1f2937",
+                        borderBottom: "2px solid #e5e7eb",
+                        bodyLines: [
+                          { type: "line" },
+                          { type: "line", short: true },
+                          { type: "space" },
+                          { type: "line" },
+                          { type: "line", xshort: true },
+                        ]
+                      }
+                    ].map((tmpl) => {
+                      const isSelected = activeTemplate === tmpl.id;
+                      const isLockedOut = Boolean(defaultTemplate && defaultTemplate !== tmpl.id);
 
-                    {/* Classic */}
-                    <div
-                      className={`ib-template-card${activeTemplate === "classic" ? " selected" : ""}`}
-                      onClick={() => setActiveTemplate("classic")}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => e.key === "Enter" && setActiveTemplate("classic")}
-                    >
-                      <div className="ib-template-thumb">
-                        <div className="ib-tthumb-header" style={{ background: "#555", borderBottom: "3px solid #1a1a1a" }} />
-                        <div className="ib-tthumb-body">
-                          <div className="ib-tthumb-line" />
-                          <div className="ib-tthumb-line short" />
-                          <div style={{ height: 6 }} />
-                          <div className="ib-tthumb-line" />
-                          <div className="ib-tthumb-line" />
+                      const cardContent = (
+                        <div
+                          className={`ib-template-card${isSelected ? " selected" : ""}${isLockedOut ? " locked-disabled" : ""}`}
+                          onClick={() => {
+                            if (!defaultTemplate) {
+                              setActiveTemplate(tmpl.id);
+                            }
+                          }}
+                          role="button"
+                          tabIndex={isLockedOut ? -1 : 0}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && !defaultTemplate) {
+                              setActiveTemplate(tmpl.id);
+                            }
+                          }}
+                        >
+                          <div className="ib-template-thumb">
+                            <div className="ib-tthumb-header" style={{ background: tmpl.headerBg, borderBottom: tmpl.borderBottom }} />
+                            <div className="ib-tthumb-body">
+                              {tmpl.bodyLines.map((line, idx) => (
+                                line.type === "space" ? (
+                                  <div key={idx} style={{ height: 6 }} />
+                                ) : (
+                                  <div
+                                    key={idx}
+                                    className={`ib-tthumb-line${line.short ? " short" : ""}${line.xshort ? " xshort" : ""}`}
+                                  />
+                                )
+                              ))}
+                            </div>
+                          </div>
+                          <div className="ib-template-info">
+                            <div className="ib-template-name">{tmpl.name}</div>
+                            <div className="ib-template-desc">{tmpl.desc}</div>
+                          </div>
+                          {isSelected && (
+                            <div className="ib-template-badge"><i className="ti ti-check" /></div>
+                          )}
                         </div>
-                      </div>
-                      <div className="ib-template-info">
-                        <div className="ib-template-name">Classic</div>
-                        <div className="ib-template-desc">Traditional structure, no logo layout</div>
-                      </div>
-                      {activeTemplate === "classic" && (
-                        <div className="ib-template-badge"><i className="ti ti-check" /></div>
-                      )}
-                    </div>
+                      );
 
-                    {/* Formal */}
-                    <div
-                      className={`ib-template-card${activeTemplate === "formal" ? " selected" : ""}`}
-                      onClick={() => setActiveTemplate("formal")}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => e.key === "Enter" && setActiveTemplate("formal")}
-                    >
-                      <div className="ib-template-thumb">
-                        <div className="ib-tthumb-header" style={{ background: "#1f2937", borderBottom: "2px solid #e5e7eb" }} />
-                        <div className="ib-tthumb-body">
-                          <div className="ib-tthumb-line" />
-                          <div className="ib-tthumb-line short" />
-                          <div style={{ height: 6 }} />
-                          <div className="ib-tthumb-line" />
-                          <div className="ib-tthumb-line xshort" />
-                        </div>
-                      </div>
-                      <div className="ib-template-info">
-                        <div className="ib-template-name">Formal</div>
-                        <div className="ib-template-desc">Corporate letterhead, official invoice layout</div>
-                      </div>
-                      {activeTemplate === "formal" && (
-                        <div className="ib-template-badge"><i className="ti ti-check" /></div>
-                      )}
-                    </div>
+                      if (isLockedOut) {
+                        return (
+                          <div key={tmpl.id} className="ib-template-card-wrapper">
+                            {cardContent}
+                            <div className="ib-template-locked-tooltip">
+                              <i className="ti ti-lock" style={{ marginRight: 4 }} />
+                              Contact Super Admin to Change
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      return <div key={tmpl.id}>{cardContent}</div>;
+                    })}
                   </div>
                 </div>
 

@@ -29,6 +29,7 @@ export default function AppShell({
   const isClients = location.pathname === "/";
   const isInvoices = location.pathname === "/invoices";
   const isSettings = location.pathname === "/settings";
+  const isCompanyMgmt = location.pathname === "/company-management";
 
   return (
     <div className="app-root">
@@ -68,6 +69,13 @@ export default function AppShell({
             onClick={() => navigate("/settings")}
           >
             <i className="ti ti-settings" /> <span>Settings</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-item${isCompanyMgmt ? " active" : ""}`}
+            onClick={() => navigate("/company-management")}
+          >
+            <i className="ti ti-building-community" /> <span>Company Management</span>
           </button>
         </nav>
         <div className="sidebar-footer">

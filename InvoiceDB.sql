@@ -16,6 +16,7 @@ CREATE TABLE company (
   legal_name VARCHAR NOT NULL,
   tin VARCHAR NOT NULL,
   company_logo VARCHAR,
+  default_template VARCHAR DEFAULT NULL,
   created_at TIMESTAMP DEFAULT now(),
   updated_at TIMESTAMP DEFAULT now()
 );

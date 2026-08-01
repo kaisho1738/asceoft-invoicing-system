@@ -4,6 +4,7 @@ import ClientsPage from "./pages/ClientsPage";
 import InvoicesPage from "./pages/InvoicesPage";
 import InvoiceBuilderPage from "./pages/InvoiceBuilderPage";
 import SettingsPage from "./pages/SettingsPage";
+import CompanyManagementPage from "./pages/CompanyManagementPage";
 
 function OrgRequiredShell({ orgSlug }) {
   return (
@@ -44,6 +45,7 @@ function AuthenticatedApp() {
       <Route path="/invoices" element={<InvoicesPage />} />
       <Route path="/invoice-builder" element={<InvoiceBuilderPage />} />
       <Route path="/settings" element={<SettingsPage />} />
+      <Route path="/company-management" element={<CompanyManagementPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

@@ -194,3 +194,39 @@ export async function createInvoiceReminder(token, invoiceId, reminderData) {
   });
   return handleResponse(response);
 }
+
+export async function fetchCompanyBranding(token) {
+  const response = await fetch(`${API_BASE}/company`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(response);
+}
+
+export async function uploadCompanyLogo(token, formData) {
+  const response = await fetch(`${API_BASE}/company/logo`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: formData
+  });
+  return handleResponse(response);
+}
+
+export async function removeCompanyLogo(token) {
+  const response = await fetch(`${API_BASE}/company/logo`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(response);
+}
+
+export async function updateDefaultTemplate(token, template) {
+  const response = await fetch(`${API_BASE}/company/default-template`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify({ template })
+  });
+  return handleResponse(response);
+}

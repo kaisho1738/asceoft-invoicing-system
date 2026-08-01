@@ -1,0 +1,78 @@
+import { Router } from 'express';
+import { getAuth, requireAuth } from '../auth.js';
+import * as companyService from '../services/companyService.js';
+import multer from 'multer';
+
+const upload = multer({ storage: multer.memoryStorage() });
+const router = Router();
+
+// GET /api/company
+router.get('/', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const branding = await companyService.getCompanyBranding(userId);
+        res.json(branding);
+    } catch (err) {
+        console.error('GET /api/company error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
+// POST /api/company/logo
+router.post('/logo', requireAuth(), upload.single('file'), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        if (!req.file) {
+            return res.status(400).json({ message: 'No file provided' });
+        }
+
+        const logoUrl = await companyService.uploadCompanyLogo(userId, req.file);
+        res.json({ company_logo: logoUrl });
+    } catch (err) {
+        console.error('POST /api/company/logo error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
+// DELETE /api/company/logo
+router.delete('/logo', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        await companyService.removeCompanyLogo(userId);
+        res.json({ company_logo: null });
+    } catch (err) {
+        console.error('DELETE /api/company/logo error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
+// PUT /api/company/default-template
+router.put('/default-template', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const { template } = req.body;
+        const defaultTemplate = await companyService.updateDefaultTemplate(userId, template);
+        res.json({ default_template: defaultTemplate });
+    } catch (err) {
+        console.error('PUT /api/company/default-template error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
+export default router;

@@ -5,6 +5,7 @@ import cors from 'cors';
 import { appAuthMiddleware } from './auth.js';
 import clientRoutes from './routes/clientRoutes.js';
 import invoiceRoutes from './routes/invoiceRoutes.js';
+import companyRoutes from './routes/companyRoutes.js';
 
 const app = express();
 app.use(cors({ origin: 'http://localhost:5173' }));
@@ -14,6 +15,7 @@ app.use(appAuthMiddleware);
 // Routes
 app.use('/api/clients', clientRoutes); //all client routes to be prefixed with /api/clients
 app.use('/api/invoices', invoiceRoutes); //all invoice routes to be prefixed with /api/invoices
+app.use('/api/company', companyRoutes); //all company routes to be prefixed with /api/company
 /*
 Main Flow of the server:
 1. index.js receives HTTP requests, and calls the appropriate route file.
