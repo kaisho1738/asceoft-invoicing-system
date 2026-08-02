@@ -135,3 +135,20 @@ export async function remove(invoiceId) {
 
     if (error) throw error;
 }
+
+export async function writeOffInvoicesByClientId(clientId, voidReason = 'Client archived') {
+    const { data, error } = await supabase
+        .from('invoices')
+        .update({
+            status: 'written off',
+            void_reason: voidReason,
+            voided_at: new Date().toISOString()
+        })
+        .eq('client_id', clientId)
+        .neq('status', 'paid')
+        .select();
+
+    if (error) throw error;
+    return data || [];
+}
+

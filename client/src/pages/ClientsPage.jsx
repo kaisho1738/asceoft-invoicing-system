@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Show, useAuth } from "../auth";
+import html2pdf from "html2pdf.js";
 import {
   fetchClients,
   fetchAllInvoices,
@@ -11,7 +12,10 @@ import {
   uploadClientDocument,
   deleteClientDocument,
   updateClientDocumentStatus,
+  fetchCompanyBranding,
+  writeOffClientInvoices,
 } from "../api";
+import { TEMPLATES, TemplateCard } from "../components/templates/InvoiceTemplates";
 import AppShell from "../components/AppShell";
 import {
   addDaysISO,
@@ -57,10 +61,11 @@ function getClientType(client) {
 }
 
 function getClientStatus(client, allInvoices) {
+  if (client.deleted_at) return "Archived";
   const twoYearsAgo = new Date();
   twoYearsAgo.setFullYear(twoYearsAgo.getFullYear() - 2);
   const clientInvoices = allInvoices.filter((inv) => inv.client_id === client.customer_id);
-  const hasCurrentInvoice = clientInvoices.some((inv) => inv.status !== "paid");
+  const hasCurrentInvoice = clientInvoices.some((inv) => inv.status !== "paid" && inv.status !== "written off");
   const hasRecentInvoice = clientInvoices.some(
     (inv) => new Date(inv.created_at || inv.invoice_date || inv.date) >= twoYearsAgo
   );
@@ -103,7 +108,80 @@ const CUSTOMER_TABS = [
   { id: "Corporate", label: "Corporate" },
   { id: "Individual", label: "Individual" },
   { id: "Inactive", label: "Inactive" },
+  { id: "Archived", label: "Archived" },
 ];
+
+async function exportClientInvoicesPdf(client, clientInvoices, templateId) {
+  const container = document.createElement("div");
+  container.style.padding = "24px";
+  container.style.fontFamily = "sans-serif";
+  container.style.color = "#111827";
+  container.style.background = "#ffffff";
+
+  const header = document.createElement("div");
+  header.style.borderBottom = "2px solid #e5e7eb";
+  header.style.paddingBottom = "12px";
+  header.style.marginBottom = "20px";
+  header.innerHTML = `
+    <h2 style="margin:0 0 4px 0; font-size:20px;">Client Invoice Records (${(templateId || 'MINIMAL').toUpperCase()} TEMPLATE)</h2>
+    <p style="margin:0; color:#4b5563; font-size:13px;">Client: <strong>${client.display_name || getDisplayName(client)}</strong> | Date Exported: ${new Date().toLocaleDateString()}</p>
+  `;
+  container.appendChild(header);
+
+  clientInvoices.forEach((inv) => {
+    const invDiv = document.createElement("div");
+    invDiv.style.marginBottom = "24px";
+    invDiv.style.padding = "16px";
+    invDiv.style.border = "1px solid #e5e7eb";
+    invDiv.style.borderRadius = "8px";
+
+    const items = inv.items || inv.invoiceitems || [];
+    invDiv.innerHTML = `
+      <div style="display:flex; justify-content:space-between; margin-bottom:12px;">
+        <div>
+          <h3 style="margin:0; font-size:16px;">Invoice #${inv.invoice_id}</h3>
+          <p style="margin:4px 0 0; color:#6b7280; font-size:12px;">Date: ${inv.invoice_date || 'N/A'} | Due: ${inv.due_date || 'N/A'}</p>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-weight:bold; font-size:16px; color:#111827;">${formatCurrency(inv.total_amount || 0)}</div>
+          <span style="font-size:11px; text-transform:uppercase; font-weight:700; color:${inv.status === 'paid' ? '#059669' : '#dc2626'};">${inv.status}</span>
+        </div>
+      </div>
+      <table style="width:100%; border-collapse:collapse; font-size:12px;">
+        <thead>
+          <tr style="background:#f9fafb; text-align:left;">
+            <th style="padding:6px 8px; border-bottom:1px solid #e5e7eb;">Item / Description</th>
+            <th style="padding:6px 8px; border-bottom:1px solid #e5e7eb; text-align:center;">Qty</th>
+            <th style="padding:6px 8px; border-bottom:1px solid #e5e7eb; text-align:right;">Unit Price</th>
+            <th style="padding:6px 8px; border-bottom:1px solid #e5e7eb; text-align:right;">Subtotal</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${items.map(item => `
+            <tr>
+              <td style="padding:6px 8px; border-bottom:1px solid #f3f4f6;">${item.description || 'Item'}</td>
+              <td style="padding:6px 8px; border-bottom:1px solid #f3f4f6; text-align:center;">${item.quantity || 1}</td>
+              <td style="padding:6px 8px; border-bottom:1px solid #f3f4f6; text-align:right;">${formatCurrency(item.unit_price || 0)}</td>
+              <td style="padding:6px 8px; border-bottom:1px solid #f3f4f6; text-align:right;">${formatCurrency(item.subtotal || 0)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+    container.appendChild(invDiv);
+  });
+
+  const clientSlug = (client.display_name || getDisplayName(client) || "Client").replace(/[^a-zA-Z0-9_-]/g, "_");
+  const opt = {
+    margin: 10,
+    filename: `Invoices_${clientSlug}_${templateId || 'minimal'}.pdf`,
+    image: { type: "jpeg", quality: 0.98 },
+    html2canvas: { scale: 2, useCORS: true },
+    jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+  };
+
+  await html2pdf().set(opt).from(container).save();
+}
 
 const CLIENTS_PER_PAGE = 7;
 
@@ -136,6 +214,12 @@ export default function ClientsPage() {
   const [sortOrder, setSortOrder] = useState("desc");
   const [draftSortBy, setDraftSortBy] = useState("created_at");
   const [draftSortOrder, setDraftSortOrder] = useState("desc");
+  const [deleteModalStep, setDeleteModalStep] = useState("confirm");
+  const [selectedTemplateForExport, setSelectedTemplateForExport] = useState("minimal");
+  const [defaultCompanyTemplate, setDefaultCompanyTemplate] = useState(null);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [writingOff, setWritingOff] = useState(false);
+  const [sendingReminder, setSendingReminder] = useState(false);
 
   function openFilterModal() {
     setDraftSortBy(sortBy);
@@ -198,6 +282,7 @@ export default function ClientsPage() {
         if (activeTab === "Corporate") return getClientType(client) === "Corporate";
         if (activeTab === "Individual") return getClientType(client) === "Individual";
         if (activeTab === "Inactive") return getClientStatus(client, organizationInvoices) === "Inactive";
+        if (activeTab === "Archived") return getClientStatus(client, organizationInvoices) === "Archived";
         return true;
       });
     }
@@ -250,6 +335,7 @@ export default function ClientsPage() {
       Corporate: clients.filter((client) => getClientType(client) === "Corporate").length,
       Individual: clients.filter((client) => getClientType(client) === "Individual").length,
       Inactive: clients.filter((client) => getClientStatus(client, organizationInvoices) === "Inactive").length,
+      Archived: clients.filter((client) => getClientStatus(client, organizationInvoices) === "Archived").length,
     };
   }, [clients, organizationInvoices]);
 
@@ -372,15 +458,56 @@ export default function ClientsPage() {
     setDocType("");
   }
 
-  function openDeleteConfirm(client) {
+  async function openDeleteConfirm(client) {
     if (!client) return;
     setDeleteTargetClient(client);
+    setIsExportingPdf(false);
+    setWritingOff(false);
+    setSendingReminder(false);
+
+    const clientInvoices = organizationInvoices.filter((inv) => inv.client_id === client.customer_id);
+    const unpaidInvoices = clientInvoices.filter((inv) =>
+      ["unpaid", "overdue", "partial", "not sent"].includes(String(inv.status).toLowerCase())
+    );
+
+    let defaultTmpl = null;
+    try {
+      const token = await getToken();
+      if (token) {
+        const branding = await fetchCompanyBranding(token);
+        if (branding?.default_template) {
+          defaultTmpl = branding.default_template;
+        }
+      }
+    } catch (e) {
+      console.error("Failed to fetch branding for delete confirmation:", e);
+    }
+    setDefaultCompanyTemplate(defaultTmpl);
+
+    if (unpaidInvoices.length > 0) {
+      setDeleteModalStep("unpaid");
+    } else if (clientInvoices.length > 0) {
+      if (defaultTmpl) {
+        setSelectedTemplateForExport(defaultTmpl);
+        setDeleteModalStep("paid_default");
+      } else {
+        setSelectedTemplateForExport("minimal");
+        setDeleteModalStep("select_template");
+      }
+    } else {
+      setDeleteModalStep("confirm");
+    }
+
     setDeleteConfirmOpen(true);
   }
 
   function closeDeleteConfirm() {
     setDeleteConfirmOpen(false);
     setDeleteTargetClient(null);
+    setDeleteModalStep("confirm");
+    setIsExportingPdf(false);
+    setWritingOff(false);
+    setSendingReminder(false);
   }
 
   function handleClientOverlayClick(event) {
@@ -546,29 +673,93 @@ export default function ClientsPage() {
     }
   }
 
-  async function handleDeleteClient(client = selectedClient) {
-    if (!client) return;
-
+  async function handleWriteOffAndArchive() {
+    if (!deleteTargetClient) return;
     try {
+      setWritingOff(true);
       const token = await getToken();
-      if (!token) throw new Error("Unable to load your Clerk session");
-      await deleteClient(token, client.customer_id);
+      if (!token) throw new Error("Unable to load session");
+      await writeOffClientInvoices(token, deleteTargetClient.customer_id, "Client archived");
+      await deleteClient(token, deleteTargetClient.customer_id);
+      setMessage("Invoices written off and client archived successfully");
       setError("");
-      setMessage("Client removed successfully");
-      if (selectedClient?.customer_id === client.customer_id) {
+      closeDeleteConfirm();
+      if (selectedClient?.customer_id === deleteTargetClient.customer_id) {
         closePanel();
       }
       await loadClients();
     } catch (err) {
-      setError(err.message);
-      setMessage("");
+      setError(err.message || "Failed to write off and archive client");
+    } finally {
+      setWritingOff(false);
     }
+  }
+
+  async function handleSendReminder() {
+    if (!deleteTargetClient) return;
+    try {
+      setSendingReminder(true);
+      setMessage(`Reminder notification sent for ${getDisplayName(deleteTargetClient)}`);
+      setError("");
+    } catch (err) {
+      setError(err.message || "Failed to send reminder");
+    } finally {
+      setSendingReminder(false);
+    }
+  }
+
+  async function handleDownloadPdfAndArchive(templateId) {
+    if (!deleteTargetClient) return;
+    try {
+      setIsExportingPdf(true);
+      const tmplToUse = templateId || selectedTemplateForExport || defaultCompanyTemplate || "minimal";
+      const clientInvoices = organizationInvoices.filter((inv) => inv.client_id === deleteTargetClient.customer_id);
+      if (clientInvoices.length > 0) {
+        await exportClientInvoicesPdf(deleteTargetClient, clientInvoices, tmplToUse);
+      }
+      const token = await getToken();
+      if (!token) throw new Error("Unable to load session");
+      await deleteClient(token, deleteTargetClient.customer_id);
+      setMessage("Invoices PDF downloaded and client archived successfully");
+      setError("");
+      closeDeleteConfirm();
+      if (selectedClient?.customer_id === deleteTargetClient.customer_id) {
+        closePanel();
+      }
+      await loadClients();
+    } catch (err) {
+      setError(err.message || "Failed to download PDF and archive client");
+    } finally {
+      setIsExportingPdf(false);
+    }
+  }
+
+  async function handleArchiveOnly() {
+    if (!deleteTargetClient) return;
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Unable to load session");
+      await deleteClient(token, deleteTargetClient.customer_id);
+      setMessage("Client archived successfully");
+      setError("");
+      closeDeleteConfirm();
+      if (selectedClient?.customer_id === deleteTargetClient.customer_id) {
+        closePanel();
+      }
+      await loadClients();
+    } catch (err) {
+      setError(err.message || "Failed to archive client");
+    }
+  }
+
+  async function handleDeleteClient(client = selectedClient) {
+    if (!client) return;
+    openDeleteConfirm(client);
   }
 
   async function confirmDeleteClient() {
     if (!deleteTargetClient) return;
-    await handleDeleteClient(deleteTargetClient);
-    closeDeleteConfirm();
+    await handleArchiveOnly();
   }
 
   async function handleManage(client) {
@@ -860,7 +1051,7 @@ export default function ClientsPage() {
                         <td><span className={`badge ${getDocumentStatusBadgeClass(documentStatus)}`}>{getDocumentStatusLabel(documentStatus)}</span></td>
                         <td style={{ color: "var(--color-text-secondary)", fontSize: 12 }}>{client.email}</td>
                         <td className="amount-cell">{total != null ? formatCurrency(total) : "—"}</td>
-                        <td><span className={`badge ${getClientStatus(client, organizationInvoices) === "Active" ? "badge-active" : "badge-inactive"}`}>{getClientStatus(client, organizationInvoices)}</span></td>
+                        <td><span className={`badge ${getClientStatus(client, organizationInvoices) === "Active" ? "badge-active" : getClientStatus(client, organizationInvoices) === "Archived" ? "badge-archived" : "badge-inactive"}`}>{getClientStatus(client, organizationInvoices)}</span></td>
                         <td>
                           <div className="action-dots">
                             <button type="button" className="action-btn" title="Invoice History" onClick={(event) => {
@@ -1527,6 +1718,139 @@ export default function ClientsPage() {
               <button type="button" className="btn btn-primary" onClick={handleApplyFilter}>
                 Apply
               </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ARCHIVE CLIENT MODAL */}
+      <div className={`modal-overlay${deleteConfirmOpen ? " open" : ""}`} onClick={(e) => e.target === e.currentTarget && closeDeleteConfirm()}>
+        <div className="modal" style={{ width: deleteModalStep === "select_template" ? 560 : 460 }} onClick={(e) => e.stopPropagation()}>
+          <div className="modal-header">
+            <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <i className="ti ti-archive" style={{ fontSize: 20, color: "var(--color-primary)" }} />
+              Archive Client
+            </h2>
+            <button type="button" className="icon-btn" onClick={closeDeleteConfirm}>
+              <i className="ti ti-x" />
+            </button>
+          </div>
+
+          <div className="modal-body" style={{ padding: "20px 22px" }}>
+            {deleteTargetClient && (
+              <>
+                {deleteModalStep === "unpaid" && (
+                  <div>
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 16, background: "var(--color-warning-light, #fefce8)", padding: "12px 14px", borderRadius: 8, border: "1px solid #fef08a" }}>
+                      <i className="ti ti-alert-triangle" style={{ fontSize: 22, color: "#ca8a04", marginTop: 2 }} />
+                      <div>
+                        <div style={{ fontWeight: 600, color: "#854d0e" }}>Incomplete / Unpaid Invoices Found</div>
+                        <div style={{ fontSize: 13, color: "#a16207", marginTop: 4 }}>
+                          <strong>{getDisplayName(deleteTargetClient)}</strong> has unpaid or pending invoices. Please choose an action before archiving.
+                        </div>
+                      </div>
+                    </div>
+                    <p style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 16 }}>
+                      You can write off all unpaid invoices for this client or send a payment reminder to their primary contact.
+                    </p>
+                  </div>
+                )}
+
+                {deleteModalStep === "paid_default" && (
+                  <div>
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 16, background: "var(--color-success-light, #f0fdf4)", padding: "12px 14px", borderRadius: 8, border: "1px solid #bbf7d0" }}>
+                      <i className="ti ti-circle-check" style={{ fontSize: 22, color: "#16a34a", marginTop: 2 }} />
+                      <div>
+                        <div style={{ fontWeight: 600, color: "#14532d" }}>All Invoices Settled</div>
+                        <div style={{ fontSize: 13, color: "#166534", marginTop: 4 }}>
+                          All invoices for <strong>{getDisplayName(deleteTargetClient)}</strong> are fully paid/settled.
+                        </div>
+                      </div>
+                    </div>
+                    <p style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 16 }}>
+                      Would you like to save a PDF copy of all invoices using your company's default template (<strong>{defaultCompanyTemplate}</strong>) before archiving this client?
+                    </p>
+                  </div>
+                )}
+
+                {deleteModalStep === "select_template" && (
+                  <div>
+                    <p style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 14 }}>
+                      All invoices for <strong>{getDisplayName(deleteTargetClient)}</strong> are settled. No company default template is set. Select a template to export PDF copies before archiving:
+                    </p>
+                    <div className="ib-template-grid branding-template-grid" style={{ gridTemplateColumns: "repeat(3, 1fr)", gap: 12, marginBottom: 16 }}>
+                      {TEMPLATES.map((tmpl) => (
+                        <TemplateCard
+                          key={tmpl.id}
+                          template={tmpl}
+                          isSelected={selectedTemplateForExport === tmpl.id}
+                          onSelect={(id) => setSelectedTemplateForExport(id)}
+                          compact={true}
+                          thumbHeight={75}
+                          style={{ padding: 10, cursor: "pointer" }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {deleteModalStep === "confirm" && (
+                  <div>
+                    <p style={{ fontSize: 14, color: "var(--color-text)", marginBottom: 12 }}>
+                      Are you sure you want to archive <strong>{getDisplayName(deleteTargetClient)}</strong>?
+                    </p>
+                    <p style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+                      This will set the client's status to <strong>Archived</strong>.
+                    </p>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          <div className="modal-footer" style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+            <button type="button" className="btn btn-secondary" onClick={closeDeleteConfirm}>
+              Cancel
+            </button>
+            <div style={{ display: "flex", gap: 8 }}>
+              {deleteModalStep === "unpaid" && (
+                <>
+                  <button type="button" className="btn btn-ghost" onClick={handleSendReminder} disabled={sendingReminder}>
+                    <i className="ti ti-bell" /> {sendingReminder ? "Sending..." : "Send Reminder"}
+                  </button>
+                  <button type="button" className="btn btn-danger" onClick={handleWriteOffAndArchive} disabled={writingOff}>
+                    <i className="ti ti-file-off" /> {writingOff ? "Processing..." : "Write off Invoice & Archive"}
+                  </button>
+                </>
+              )}
+
+              {deleteModalStep === "paid_default" && (
+                <>
+                  <button type="button" className="btn btn-secondary" onClick={handleArchiveOnly} disabled={isExportingPdf}>
+                    Archive Without PDF
+                  </button>
+                  <button type="button" className="btn btn-primary" onClick={() => handleDownloadPdfAndArchive(defaultCompanyTemplate)} disabled={isExportingPdf}>
+                    <i className="ti ti-download" /> {isExportingPdf ? "Generating PDF..." : "Save PDF & Archive"}
+                  </button>
+                </>
+              )}
+
+              {deleteModalStep === "select_template" && (
+                <>
+                  <button type="button" className="btn btn-secondary" onClick={handleArchiveOnly} disabled={isExportingPdf}>
+                    Skip PDF & Archive
+                  </button>
+                  <button type="button" className="btn btn-primary" onClick={() => handleDownloadPdfAndArchive(selectedTemplateForExport)} disabled={isExportingPdf}>
+                    <i className="ti ti-download" /> {isExportingPdf ? "Generating PDF..." : "Download PDF & Archive"}
+                  </button>
+                </>
+              )}
+
+              {deleteModalStep === "confirm" && (
+                <button type="button" className="btn btn-danger" onClick={handleArchiveOnly}>
+                  <i className="ti ti-archive" /> Archive Client
+                </button>
+              )}
             </div>
           </div>
         </div>

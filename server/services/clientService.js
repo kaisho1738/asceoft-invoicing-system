@@ -73,6 +73,7 @@ function mapClient(client) {
         address: client.billinginformation?.[0]?.billing_address || '',
         tin: client.billinginformation?.[0]?.tin || '',
         created_at: client.created_at || null,
+        deleted_at: client.deleted_at || null,
         contact_persons: (client.contactpersons || []).map(cp => ({
             id: cp.contact_person_id,
             first_name: cp.first_name || '',

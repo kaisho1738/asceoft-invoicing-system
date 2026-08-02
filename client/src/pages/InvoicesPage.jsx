@@ -223,6 +223,7 @@ function statusBadgeClass(status) {
   if (status === "overdue") return "badge-overdue";
   if (status === "unpaid") return "badge-unpaid";
   if (status === "voided") return "badge-ind";
+  if (status === "written off") return "badge-written-off";
   return "badge-ind";
 }
 
@@ -231,6 +232,7 @@ function formatInvoiceStatus(status) {
   if (status === "overdue") return "Overdue";
   if (status === "unpaid") return "Unpaid";
   if (status === "voided") return "Voided";
+  if (status === "written off") return "Written Off";
   return status || "Unpaid";
 }
 
@@ -835,6 +837,7 @@ export default function InvoicesPage() {
   }
 
   async function openReminderMenu(invoice, event) {
+    if (!invoice || invoice.status === "voided" || invoice.status === "written off") return;
     const triggerRect = event.currentTarget.getBoundingClientRect();
     const menuWidth = 420;
     const menuMaxHeight = 520;
@@ -1154,7 +1157,7 @@ export default function InvoicesPage() {
                                   type="button"
                                   className="action-btn"
                                   title="Send Manual Reminder"
-                                  disabled={invoice.status === "voided"}
+                                  disabled={invoice.status === "voided" || invoice.status === "written off"}
                                   onClick={(e) => {
                                     stopPropagation(e);
                                     openReminderMenu(invoice, e);
@@ -1522,7 +1525,7 @@ export default function InvoicesPage() {
                     type="button"
                     className="btn btn-ghost"
                     title="Open Reminder Menu"
-                    disabled={selectedInvoice.status === "voided"}
+                    disabled={selectedInvoice.status === "voided" || selectedInvoice.status === "written off"}
                     onClick={(e) => {
                       openReminderMenu(selectedInvoice, e);
                     }}

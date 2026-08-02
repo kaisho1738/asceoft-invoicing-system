@@ -52,16 +52,20 @@ function serializeInvoice(invoice, { hasReminders = false } = {}) {
 function getDisplayInvoiceStatus(invoice, hasReminders) {
     const storedStatus = normalizeStoredStatus(invoice.status);
 
+    if (storedStatus === 'written off') {
+        return 'written off';
+    }
+
     if (storedStatus === 'voided') {
         return 'voided';
     }
 
-    if (!hasReminders) {
-        return 'unpaid';
-    }
-
     if (storedStatus === 'paid') {
         return 'paid';
+    }
+
+    if (!hasReminders) {
+        return 'unpaid';
     }
 
     if (invoice.due_date && isDateBefore(invoice.due_date, todayISO())) {
@@ -111,6 +115,8 @@ function normalizeStatus(status) {
         'voided': 'voided',
         'cancelled': 'voided',
         'overdue': 'overdue',
+        'written off': 'written off',
+        'written_off': 'written off',
     };
     const normalized = String(status).trim().toLowerCase();
     return statusMap[normalized] || 'unpaid';
@@ -120,6 +126,7 @@ function normalizeStoredStatus(status) {
     if (!status) return 'unpaid';
     const normalized = String(status).trim().toLowerCase();
     if (normalized === 'cancelled') return 'voided';
+    if (normalized === 'written off' || normalized === 'written_off') return 'written off';
     return normalized;
 }
 
@@ -373,6 +380,21 @@ export async function getInvoiceById(userId, invoiceId) {
     }
 
     return serializeInvoice(invoice);
+}
+
+export async function writeOffClientInvoices(userId, clientId, voidReason = 'Client archived') {
+    const companyId = await getUserCompanyId(userId);
+    const { data: clientData } = await supabase
+        .from('client')
+        .select('company_id')
+        .eq('client_id', clientId)
+        .single();
+
+    if (!clientData || clientData.company_id !== companyId) {
+        throw Object.assign(new Error('Client not found'), { statusCode: 404 });
+    }
+
+    return invoiceRepo.writeOffInvoicesByClientId(clientId, voidReason);
 }
 
 async function getUserCompanyId(userId) {

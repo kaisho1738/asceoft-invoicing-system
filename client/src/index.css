@@ -1097,6 +1097,17 @@ tbody td {
   color: #5f5e5a;
 }
 
+.badge-archived {
+  background: #e5e7eb;
+  color: #4b5563;
+  border: 1px solid #d1d5db;
+}
+
+.badge-written-off {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
 .action-dots {
   display: flex;
   gap: 4px;

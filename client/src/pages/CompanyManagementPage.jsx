@@ -7,6 +7,7 @@ import {
     removeCompanyLogo,
     updateDefaultTemplate
 } from "../api";
+import { TEMPLATES, TemplateCard } from "../components/templates/InvoiceTemplates";
 
 const MANAGEMENT_TABS = [
     { id: "branding", label: "Branding", icon: "ti-palette" },
@@ -33,51 +34,6 @@ const TAB_CONTENT = {
         subtitle: "Configure billing, tax rules, and payment preferences.",
     },
 };
-
-const TEMPLATES = [
-    {
-        id: "minimal",
-        name: "Minimal",
-        desc: "Clean, modern, no-frills layout",
-        headerBg: "#1a1a1a",
-        bodyLines: [
-            { type: "line" },
-            { type: "line", short: true },
-            { type: "space" },
-            { type: "line" },
-            { type: "line" },
-            { type: "line", xshort: true },
-        ]
-    },
-    {
-        id: "classic",
-        name: "Classic",
-        desc: "Traditional structure, no logo layout",
-        headerBg: "#555",
-        borderBottom: "3px solid #1a1a1a",
-        bodyLines: [
-            { type: "line" },
-            { type: "line", short: true },
-            { type: "space" },
-            { type: "line" },
-            { type: "line" },
-        ]
-    },
-    {
-        id: "formal",
-        name: "Formal",
-        desc: "Corporate letterhead, official invoice layout",
-        headerBg: "#1f2937",
-        borderBottom: "2px solid #e5e7eb",
-        bodyLines: [
-            { type: "line" },
-            { type: "line", short: true },
-            { type: "space" },
-            { type: "line" },
-            { type: "line", xshort: true },
-        ]
-    }
-];
 
 function BrandingTab() {
     const { getToken } = useAuth();
@@ -281,50 +237,15 @@ function BrandingTab() {
                 </div>
 
                 <div className="ib-template-grid branding-template-grid">
-                    {TEMPLATES.map((tmpl) => {
-                        const isSelected = defaultTemplate === tmpl.id;
-                        return (
-                            <div
-                                key={tmpl.id}
-                                className={`ib-template-card${isSelected ? " selected" : ""}`}
-                                onClick={() => !savingTemplate && handleSelectTemplate(tmpl.id)}
-                                role="button"
-                                tabIndex={0}
-                                onKeyDown={(e) => e.key === "Enter" && !savingTemplate && handleSelectTemplate(tmpl.id)}
-                            >
-                                <div className="ib-template-thumb">
-                                    <div
-                                        className="ib-tthumb-header"
-                                        style={{
-                                            background: tmpl.headerBg,
-                                            borderBottom: tmpl.borderBottom || "none"
-                                        }}
-                                    />
-                                    <div className="ib-tthumb-body">
-                                        {tmpl.bodyLines.map((line, idx) => (
-                                            line.type === "space" ? (
-                                                <div key={idx} style={{ height: 6 }} />
-                                            ) : (
-                                                <div
-                                                    key={idx}
-                                                    className={`ib-tthumb-line${line.short ? " short" : ""}${line.xshort ? " xshort" : ""}`}
-                                                />
-                                            )
-                                        ))}
-                                    </div>
-                                </div>
-                                <div className="ib-template-info">
-                                    <div className="ib-template-name">{tmpl.name}</div>
-                                    <div className="ib-template-desc">{tmpl.desc}</div>
-                                </div>
-                                {isSelected && (
-                                    <div className="ib-template-badge">
-                                        <i className="ti ti-check" />
-                                    </div>
-                                )}
-                            </div>
-                        );
-                    })}
+                    {TEMPLATES.map((tmpl) => (
+                        <TemplateCard
+                            key={tmpl.id}
+                            template={tmpl}
+                            isSelected={defaultTemplate === tmpl.id}
+                            isDisabled={savingTemplate}
+                            onSelect={(id) => handleSelectTemplate(id)}
+                        />
+                    ))}
                 </div>
 
                 {defaultTemplate && (

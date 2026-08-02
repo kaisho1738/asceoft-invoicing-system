@@ -73,6 +73,18 @@ export async function deleteClient(token, customerId) {
   return handleResponse(response);
 }
 
+export async function writeOffClientInvoices(token, customerId, reason) {
+  const response = await fetch(`${API_BASE}/clients/${customerId}/write-off-invoices`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify({ reason })
+  });
+  return handleResponse(response);
+}
+
 export async function fetchInvoices(token, customerId) {
   const response = await fetch(`${API_BASE}/clients/${customerId}/invoices`, {
     headers: { Authorization: `Bearer ${token}` }

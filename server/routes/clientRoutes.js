@@ -137,6 +137,24 @@ router.get('/:customerId/invoices', requireAuth(), async (req, res) => {
     }
 });
 
+// POST /api/clients/:customerId/write-off-invoices
+router.post('/:customerId/write-off-invoices', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const customerId = Number(req.params.customerId);
+        const reason = req.body.reason || 'Client archived';
+        const writtenOff = await invoiceService.writeOffClientInvoices(userId, customerId, reason);
+        res.json(writtenOff);
+    } catch (err) {
+        console.error('POST /api/clients/:customerId/write-off-invoices error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
 // GET /api/clients/:customerId/documents
 router.get('/:customerId/documents', requireAuth(), async (req, res) => {
     try {
