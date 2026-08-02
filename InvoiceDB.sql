@@ -1,6 +1,6 @@
 -- CSSWENG INVOICING DATABASE
 -- ENUMS
-CREATE TYPE InvoiceStatus AS ENUM ('not sent', 'partial', 'paid', 'overdue', 'voided', 'cancelled');
+CREATE TYPE InvoiceStatus AS ENUM ('not sent', 'partial', 'paid', 'overdue', 'voided', 'cancelled', 'written off');
 CREATE TYPE ItemType AS ENUM ('product', 'service');
 CREATE TYPE ReminderStatus AS ENUM ('sent', 'failed', 'pending');
 CREATE TYPE PaymentMethod AS ENUM ('cash', 'gcash', 'bank_transfer', 'card');
@@ -42,7 +42,8 @@ CREATE TABLE client (
   client_role Role DEFAULT 'client',
   document_status DocumentStatus DEFAULT 'pending',
   created_at TIMESTAMP DEFAULT now(),
-  updated_at TIMESTAMP DEFAULT now()
+  updated_at TIMESTAMP DEFAULT now(),
+  deleted_at TIMESTAMP DEFAULT NULL
 );
 -- ContactPersons
 CREATE TABLE contactpersons (
