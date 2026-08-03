@@ -1,6 +1,6 @@
 -- CSSWENG INVOICING DATABASE
 -- ENUMS
-CREATE TYPE InvoiceStatus AS ENUM ('not sent', 'partial', 'paid', 'overdue', 'voided', 'cancelled', 'written off');
+CREATE TYPE InvoiceStatus AS ENUM ('not sent', 'paid', 'overdue', 'voided', 'written off');
 CREATE TYPE ItemType AS ENUM ('product', 'service');
 CREATE TYPE ReminderStatus AS ENUM ('sent', 'failed', 'pending');
 CREATE TYPE PaymentMethod AS ENUM ('cash', 'gcash', 'bank_transfer', 'card');
