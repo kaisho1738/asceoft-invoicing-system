@@ -172,6 +172,19 @@ export async function deleteClient(userId, clientId) {
     return { client_id: clientId };
 }
 
+export async function unarchiveClient(userId, clientId) {
+    const companyId = await getUserCompanyId(userId);
+    const client = await clientRepo.findById(clientId);
+
+    if (!client || client.company_id !== companyId) {
+        throw Object.assign(new Error('Client not found'), { statusCode: 404 });
+    }
+
+    await clientRepo.restore(clientId);
+    const updatedClient = await clientRepo.findById(clientId);
+    return mapClient(updatedClient);
+}
+
 async function getUserCompanyId(userId) {
     const { data: userData, error: userError } = await supabase
         .from('users')

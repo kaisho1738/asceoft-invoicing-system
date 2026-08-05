@@ -14,6 +14,7 @@ import {
   updateClientDocumentStatus,
   fetchCompanyBranding,
   writeOffClientInvoices,
+  unarchiveClient,
 } from "../api";
 import { TEMPLATES, TemplateCard } from "../components/templates/InvoiceTemplates";
 import AppShell from "../components/AppShell";
@@ -220,6 +221,7 @@ export default function ClientsPage() {
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [writingOff, setWritingOff] = useState(false);
   const [sendingReminder, setSendingReminder] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
 
   function openFilterModal() {
     setDraftSortBy(sortBy);
@@ -277,14 +279,20 @@ export default function ClientsPage() {
 
   const filteredClients = useMemo(() => {
     let visibleClients = [...clients];
-    if (activeTab !== "all") {
-      visibleClients = visibleClients.filter((client) => {
-        if (activeTab === "Corporate") return getClientType(client) === "Corporate";
-        if (activeTab === "Individual") return getClientType(client) === "Individual";
-        if (activeTab === "Inactive") return getClientStatus(client, organizationInvoices) === "Inactive";
-        if (activeTab === "Archived") return getClientStatus(client, organizationInvoices) === "Archived";
-        return true;
-      });
+    if (activeTab === "Archived") {
+      visibleClients = visibleClients.filter((client) => getClientStatus(client, organizationInvoices) === "Archived");
+    } else {
+      if (!showArchived) {
+        visibleClients = visibleClients.filter((client) => getClientStatus(client, organizationInvoices) !== "Archived");
+      }
+      if (activeTab !== "all") {
+        visibleClients = visibleClients.filter((client) => {
+          if (activeTab === "Corporate") return getClientType(client) === "Corporate";
+          if (activeTab === "Individual") return getClientType(client) === "Individual";
+          if (activeTab === "Inactive") return getClientStatus(client, organizationInvoices) === "Inactive";
+          return true;
+        });
+      }
     }
 
     if (searchQuery.trim()) {
@@ -310,7 +318,7 @@ export default function ClientsPage() {
     });
 
     return visibleClients;
-  }, [clients, organizationInvoices, searchQuery, activeTab, sortBy, sortOrder]);
+  }, [clients, organizationInvoices, searchQuery, activeTab, sortBy, sortOrder, showArchived]);
 
   const totalClientPages = Math.max(1, Math.ceil(filteredClients.length / CLIENTS_PER_PAGE));
   const activeClientPage = Math.min(currentPage, totalClientPages);
@@ -752,6 +760,23 @@ export default function ClientsPage() {
     }
   }
 
+  async function handleUnarchiveClient(client) {
+    if (!client) return;
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Unable to load session");
+      await unarchiveClient(token, client.customer_id);
+      setMessage(`Client ${getDisplayName(client)} unarchived successfully`);
+      setError("");
+      if (selectedClient?.customer_id === client.customer_id) {
+        setSelectedClient((prev) => (prev ? { ...prev, deleted_at: null } : null));
+      }
+      await loadClients();
+    } catch (err) {
+      setError(err.message || "Failed to unarchive client");
+    }
+  }
+
   async function handleDeleteClient(client = selectedClient) {
     if (!client) return;
     openDeleteConfirm(client);
@@ -994,6 +1019,14 @@ export default function ClientsPage() {
                 <span style={{ marginLeft: 2, width: 6, height: 6, borderRadius: "50%", background: "#6366f1", display: "inline-block" }} />
               ) : null}
             </button>
+            <label className="filter-toggle-label">
+              <input
+                type="checkbox"
+                checked={showArchived}
+                onChange={(e) => setShowArchived(e.target.checked)}
+              />
+              <span>Show archived clients</span>
+            </label>
             <div className="table-actions">
               <Show when={(has) => has({ role: "org:admin" })}>
                 <button type="button" className="btn btn-ghost" onClick={refreshClients}>
@@ -1066,12 +1099,21 @@ export default function ClientsPage() {
                             }}>
                               <i className="ti ti-edit" />
                             </button>
-                            <button type="button" className="action-btn" title="Delete" onClick={(event) => {
-                              stopPropagation(event);
-                              openDeleteConfirm(client);
-                            }}>
-                              <i className="ti ti-trash" />
-                            </button>
+                            {getClientStatus(client, organizationInvoices) === "Archived" ? (
+                              <button type="button" className="action-btn" title="Unarchive Client" onClick={(event) => {
+                                stopPropagation(event);
+                                handleUnarchiveClient(client);
+                              }}>
+                                <i className="ti ti-rotate-clockwise" />
+                              </button>
+                            ) : (
+                              <button type="button" className="action-btn" title="Delete" onClick={(event) => {
+                                stopPropagation(event);
+                                openDeleteConfirm(client);
+                              }}>
+                                <i className="ti ti-trash" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1309,9 +1351,15 @@ export default function ClientsPage() {
               </div>
             </div>
             <div className="panel-actions">
-              <button type="button" className="panel-btn" onClick={() => openDeleteConfirm(selectedClient)}>
-                <i className="ti ti-trash" /> Delete Client
-              </button>
+              {getClientStatus(selectedClient, organizationInvoices) === "Archived" ? (
+                <button type="button" className="panel-btn" onClick={() => handleUnarchiveClient(selectedClient)}>
+                  <i className="ti ti-rotate-clockwise" /> Unarchive Client
+                </button>
+              ) : (
+                <button type="button" className="panel-btn" onClick={() => openDeleteConfirm(selectedClient)}>
+                  <i className="ti ti-trash" /> Delete Client
+                </button>
+              )}
               <button type="button" className="panel-btn panel-btn-primary" onClick={() => openEditClientModal(selectedClient)}>
                 <i className="ti ti-edit" /> Edit Client
               </button>

@@ -121,6 +121,23 @@ router.delete('/:customerId', requireAuth(), async (req, res) => {
     }
 });
 
+// POST /api/clients/:customerId/unarchive
+router.post('/:customerId/unarchive', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const customerId = Number(req.params.customerId);
+        const restoredClient = await clientService.unarchiveClient(userId, customerId);
+        res.json(restoredClient);
+    } catch (err) {
+        console.error('POST /api/clients/:customerId/unarchive error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
 // GET /api/clients/:customerId/invoices
 router.get('/:customerId/invoices', requireAuth(), async (req, res) => {
     try {

@@ -350,6 +350,7 @@ export default function InvoicesPage() {
   const [viewMode, setViewMode] = useState("list");
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
   const [selectedCalendarDay, setSelectedCalendarDay] = useState(null);
+  const [showWrittenOff, setShowWrittenOff] = useState(false);
 
   function openFilterModal() {
     setDraftSortBy(sortBy);
@@ -401,6 +402,9 @@ export default function InvoicesPage() {
 
   const filteredInvoices = useMemo(() => {
     let list = [...invoices];
+    if (!showWrittenOff) {
+      list = list.filter((inv) => inv.status !== "written off");
+    }
     if (searchQuery.trim()) {
       list = list.filter((inv) => matchesInvoiceSearch(inv, searchQuery));
     }
@@ -408,7 +412,7 @@ export default function InvoicesPage() {
     list.sort((a, b) => compareInvoicesBySort(a, b, sortBy, sortOrder));
 
     return list;
-  }, [invoices, searchQuery, sortBy, sortOrder]);
+  }, [invoices, searchQuery, sortBy, sortOrder, showWrittenOff]);
 
   const totalInvoicePages = Math.max(1, Math.ceil(filteredInvoices.length / INVOICES_PER_PAGE));
   const activeInvoicePage = Math.min(currentPage, totalInvoicePages);
@@ -1100,6 +1104,14 @@ export default function InvoicesPage() {
                 <span style={{ marginLeft: 2, width: 6, height: 6, borderRadius: "50%", background: "#6366f1", display: "inline-block" }} />
               ) : null}
             </button>
+            <label className="filter-toggle-label">
+              <input
+                type="checkbox"
+                checked={showWrittenOff}
+                onChange={(e) => setShowWrittenOff(e.target.checked)}
+              />
+              <span>Show written off invoices</span>
+            </label>
             <div className="table-actions">
               <Show when={(has) => has({ role: "org:admin" })}>
                 <button type="button" className="btn btn-ghost" onClick={refreshInvoices}>

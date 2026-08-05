@@ -73,6 +73,16 @@ export async function deleteClient(token, customerId) {
   return handleResponse(response);
 }
 
+export async function unarchiveClient(token, customerId) {
+  const response = await fetch(`${API_BASE}/clients/${customerId}/unarchive`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`
+    }
+  });
+  return handleResponse(response);
+}
+
 export async function writeOffClientInvoices(token, customerId, reason) {
   const response = await fetch(`${API_BASE}/clients/${customerId}/write-off-invoices`, {
     method: 'POST',

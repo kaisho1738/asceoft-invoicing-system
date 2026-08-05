@@ -216,3 +216,15 @@ export async function remove(clientId) {
   if (error) throw error;
   return { client_id: clientId, deleted_at: data?.deleted_at };
 }
+
+export async function restore(clientId) {
+  const { data, error } = await supabase
+    .from('client')
+    .update({ deleted_at: null })
+    .eq('client_id', clientId)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return { client_id: clientId, deleted_at: null };
+}
