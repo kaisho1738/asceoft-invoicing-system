@@ -9,6 +9,8 @@ import {
   voidInvoice,
   fetchInvoiceReminders,
   createInvoiceReminder,
+  fetchInvoiceNotifications,
+  acknowledgeNotification,
 } from "../api";
 import AppShell from "../components/AppShell";
 import { SEED_INVOICES } from "../data/mockInvoices";
@@ -24,16 +26,6 @@ import {
 } from "../utils/formatters";
 
 const REMINDER_ACTIONS = [
-  {
-    value: "automatic_7_days_before_due_date",
-    label: "Automatically send reminder 7 days before due date",
-    description: "Creates a pending reminder rule for seven days before the due date.",
-  },
-  {
-    value: "automatic_1_day_before_due_date",
-    label: "Automatically send reminder 1 day before due date",
-    description: "Creates a pending reminder rule for one day before the due date.",
-  },
   {
     value: "send_now",
     label: "Send reminder now",
@@ -317,6 +309,10 @@ export default function InvoicesPage() {
   const [reminderMenuLoading, setReminderMenuLoading] = useState(false);
   const [reminderActionLoading, setReminderActionLoading] = useState("");
   const [reminderMenuPosition, setReminderMenuPosition] = useState({ top: 0, left: 0 });
+  const [reminderMenuTab, setReminderMenuTab] = useState("reminders");
+  const [notificationsHistory, setNotificationsHistory] = useState([]);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [acknowledgingReplyId, setAcknowledgingReplyId] = useState("");
   const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
   const [pdfPreviewInvoice, setPdfPreviewInvoice] = useState(null);
   const [pdfLoadingId, setPdfLoadingId] = useState(null);
@@ -577,6 +573,7 @@ export default function InvoicesPage() {
       setReminderMenuOpen(false);
       setReminderInvoice(null);
       setReminderMenuHistory([]);
+      setNotificationsHistory([]);
     }
   }
 
@@ -834,6 +831,10 @@ export default function InvoicesPage() {
     setReminderMenuHistory([]);
     setReminderMenuLoading(false);
     setReminderActionLoading("");
+    setReminderMenuTab("reminders");
+    setNotificationsHistory([]);
+    setNotificationsLoading(false);
+    setAcknowledgingReplyId("");
   }
 
   async function openReminderMenu(invoice, event) {
@@ -856,19 +857,27 @@ export default function InvoicesPage() {
     setReminderMenuPosition({ top, left });
     setReminderMenuOpen(true);
     setReminderMenuLoading(true);
+    setNotificationsLoading(true);
     setReminderMenuHistory([]);
+    setNotificationsHistory([]);
+    setReminderMenuTab("reminders");
 
     try {
       const token = await getToken();
       if (!token) throw new Error("Unable to load Clerk token");
 
-      const reminders = await fetchInvoiceReminders(token, invoice.invoice_id);
+      const [reminders, notifications] = await Promise.all([
+        fetchInvoiceReminders(token, invoice.invoice_id),
+        fetchInvoiceNotifications(token, invoice.invoice_id),
+      ]);
       setReminderMenuHistory(reminders);
+      setNotificationsHistory(notifications);
       setError("");
     } catch (err) {
       setError(err.message);
     } finally {
       setReminderMenuLoading(false);
+      setNotificationsLoading(false);
     }
   }
 
@@ -895,6 +904,28 @@ export default function InvoicesPage() {
       setError(err.message);
     } finally {
       setReminderActionLoading("");
+    }
+  }
+
+  async function handleAcknowledgeNotification(replyId) {
+    if (!reminderInvoice) return;
+
+    try {
+      setAcknowledgingReplyId(replyId);
+      const token = await getToken();
+      if (!token) throw new Error("Unable to load Clerk token");
+
+      await acknowledgeNotification(token, reminderInvoice.invoice_id, replyId);
+
+      setNotificationsHistory((prev) =>
+        prev.map((n) => (n.reply_id === replyId ? { ...n, is_read: true } : n)),
+      );
+      setMessage("Notification acknowledged");
+      setError("");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setAcknowledgingReplyId("");
     }
   }
 
@@ -2101,7 +2132,31 @@ export default function InvoicesPage() {
               </button>
             </div>
 
+            <div className="reminder-menu-tabs">
+              <button
+                type="button"
+                className={`reminder-menu-tab${reminderMenuTab === "reminders" ? " active" : ""}`}
+                onClick={() => setReminderMenuTab("reminders")}
+              >
+                <i className="ti ti-mail-forward" /> Reminders
+              </button>
+              <button
+                type="button"
+                className={`reminder-menu-tab${reminderMenuTab === "notifications" ? " active" : ""}`}
+                onClick={() => setReminderMenuTab("notifications")}
+              >
+                <i className="ti ti-bell" /> Notifications
+                {notificationsHistory.filter((n) => !n.is_read).length > 0 && (
+                  <span className="reminder-menu-tab-badge">
+                    {notificationsHistory.filter((n) => !n.is_read).length}
+                  </span>
+                )}
+              </button>
+            </div>
+
             <div className="reminder-menu-body">
+              {reminderMenuTab === "reminders" ? (
+              <>
               <div className="reminder-menu-section">
                 <div className="reminder-menu-section-label">History</div>
                 {reminderMenuLoading ? (
@@ -2149,7 +2204,56 @@ export default function InvoicesPage() {
                   ))}
                 </div>
               </div>
-
+              </>
+              ) : (
+                <div className="reminder-menu-section">
+                  <div className="reminder-menu-section-label">Notifications</div>
+                  {notificationsLoading ? (
+                    <div className="reminder-menu-empty">Loading notifications...</div>
+                  ) : notificationsHistory.length > 0 ? (
+                    <div className="notification-list">
+                      {notificationsHistory.map((reply) => (
+                        <div
+                          key={reply.reply_id}
+                          className={`notification-item${reply.is_read ? " read" : ""}`}
+                        >
+                          <div className="notification-topline">
+                            <strong>{reply.from_name || reply.from_email || "Client"}</strong>
+                            {!reply.is_read && (
+                              <span className="notification-unread-dot" title="Unread" />
+                            )}
+                          </div>
+                          {reply.subject && (
+                            <div className="notification-subject">{reply.subject}</div>
+                          )}
+                          {reply.snippet && (
+                            <div className="notification-snippet">{reply.snippet}</div>
+                          )}
+                          <div className="notification-meta">
+                            {formatReminderTimestamp(reply)} · {reply.from_email}
+                          </div>
+                          {!reply.is_read && (
+                            <button
+                              type="button"
+                              className="notification-ack-btn"
+                              disabled={acknowledgingReplyId === reply.reply_id}
+                              onClick={() => handleAcknowledgeNotification(reply.reply_id)}
+                            >
+                              {acknowledgingReplyId === reply.reply_id
+                                ? "Acknowledging…"
+                                : "Acknowledge"}
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="reminder-menu-empty">
+                      No notifications yet. Client replies to reminder emails will appear here.
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         )}

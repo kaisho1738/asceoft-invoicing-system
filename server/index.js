@@ -6,6 +6,7 @@ import { appAuthMiddleware } from './auth.js';
 import clientRoutes from './routes/clientRoutes.js';
 import invoiceRoutes from './routes/invoiceRoutes.js';
 import companyRoutes from './routes/companyRoutes.js';
+import { startReplyPoller } from './services/replyPollingService.js';
 
 const app = express();
 app.use(cors({ origin: 'http://localhost:5173' }));
@@ -29,3 +30,6 @@ const port = 4000;
 app.listen(port, () => {
   console.log(`Client management server listening on http://localhost:${port}`);
 });
+
+// Background IMAP poller that detects client replies to reminder emails
+startReplyPoller();

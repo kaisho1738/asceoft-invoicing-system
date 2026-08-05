@@ -7,6 +7,7 @@ const REMINDER_SELECT = `
   reminder_type,
   status,
   recipient_email,
+  message_id,
   created_at
 `;
 
@@ -26,6 +27,18 @@ export async function create(reminderData) {
     const { data, error } = await supabase
         .from('reminders')
         .insert(reminderData)
+        .select(REMINDER_SELECT)
+        .single();
+
+    if (error) throw error;
+    return data;
+}
+
+export async function updateMessageId(reminderId, messageId) {
+    const { data, error } = await supabase
+        .from('reminders')
+        .update({ message_id: messageId })
+        .eq('reminder_id', reminderId)
         .select(REMINDER_SELECT)
         .single();
 

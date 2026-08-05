@@ -207,6 +207,21 @@ export async function createInvoiceReminder(token, invoiceId, reminderData) {
   return handleResponse(response);
 }
 
+export async function fetchInvoiceNotifications(token, invoiceId) {
+  const response = await fetch(`${API_BASE}/invoices/${invoiceId}/replies`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(response);
+}
+
+export async function acknowledgeNotification(token, invoiceId, replyId) {
+  const response = await fetch(`${API_BASE}/invoices/${invoiceId}/replies/${replyId}/ack`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(response);
+}
+
 export async function fetchCompanyBranding(token) {
   const response = await fetch(`${API_BASE}/company`, {
     headers: { Authorization: `Bearer ${token}` }

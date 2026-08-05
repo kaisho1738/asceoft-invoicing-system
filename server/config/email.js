@@ -30,7 +30,7 @@ export function getFromAddress() {
     return process.env.EMAIL_FROM || process.env.SMTP_USER || 'noreply@asceoft.com';
 }
 
-export async function sendEmail({ to, subject, html, text, attachments }) {
+export async function sendEmail({ to, subject, html, text, attachments, messageId, replyTo }) {
     const transport = getTransporter();
 
     if (!transport) {
@@ -45,7 +45,9 @@ export async function sendEmail({ to, subject, html, text, attachments }) {
             subject,
             html,
             text: text || '',
-            attachments: attachments || []
+            attachments: attachments || [],
+            ...(messageId ? { messageId } : {}),
+            ...(replyTo ? { replyTo } : {})
         });
 
         console.log(`[Email] Sent "${subject}" to ${to} — messageId=${info.messageId}`);

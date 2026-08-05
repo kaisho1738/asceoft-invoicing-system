@@ -1,7 +1,7 @@
 import supabase from '../supabase.js';
 import * as invoiceRepo from '../repositories/invoiceRepository.js';
 import * as reminderRepo from '../repositories/reminderRepository.js';
-import { sendEmail } from '../config/email.js';
+import { sendEmail, getFromAddress } from '../config/email.js';
 import { invoiceReminder } from './emailTemplates.js';
 
 const REMINDER_TYPE_MAP = {
@@ -24,6 +24,11 @@ function serializeReminder(reminder) {
 function normalizeReminderType(reminderType) {
     const normalized = String(reminderType || '').trim().toLowerCase();
     return REMINDER_TYPE_MAP[normalized] || 'send_now';
+}
+
+export function buildReminderMessageId(reminderId, fromAddress = getFromAddress() || 'noreply@asceoft.com') {
+    const domain = fromAddress.includes('@') ? fromAddress.split('@')[1] : 'asceoft.com';
+    return `<asceoft-reminder-${reminderId}@${domain}>`;
 }
 
 function getInvoiceRecipientEmail(invoice) {
@@ -117,7 +122,7 @@ export async function getInvoiceReminders(userId, invoiceId) {
     return reminders.map(serializeReminder);
 }
 
-export async function sendReminderEmail(invoice, companyId) {
+export async function sendReminderEmail(invoice, companyId, reminder) {
     const companyName = await getCompanyName(companyId);
     const clientName = getInvoiceClientName(invoice);
     const invoiceLabel = formatInvoiceLabel(invoice.invoice_id);
@@ -130,13 +135,17 @@ export async function sendReminderEmail(invoice, companyId) {
         return;
     }
 
+    const messageId = buildReminderMessageId(reminder.reminder_id);
+
     try {
         await sendEmail({
             to: recipientEmail,
             subject: `Payment Reminder — ${invoiceLabel}`,
             html: invoiceReminder({ clientName, invoiceLabel, amountLabel, dueDate, companyName }),
-
+            messageId,
         });
+
+        await reminderRepo.updateMessageId(reminder.reminder_id, messageId);
     } catch (err) {
         console.error(`Email send failed for ${invoiceLabel} to ${recipientEmail}:`, err.message);
     }
@@ -149,7 +158,7 @@ export async function createInvoiceReminder(userId, invoiceId, body) {
     const serialized = serializeReminder(reminder);
 
     if (reminderPayload.status === 'sent') {
-        await sendReminderEmail(invoice, companyId);
+        await sendReminderEmail(invoice, companyId, reminder);
     }
 
     return serialized;

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getAuth, requireAuth } from '../auth.js';
 import * as invoiceService from '../services/invoiceService.js';
 import * as reminderService from '../services/reminderService.js';
+import * as replyService from '../services/replyService.js';
 
 
 //Manages only HTTP requests and responses for invoice ops. Serves as a caller to the invoiceService functions.
@@ -153,6 +154,53 @@ router.post('/:invoiceId/reminders', requireAuth(), async (req, res) => {
         res.status(201).json(reminder);
     } catch (err) {
         console.error('POST /api/invoices/:invoiceId/reminders error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
+// GET /api/invoices/:invoiceId/replies
+router.get('/:invoiceId/replies', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const invoiceId = Number(req.params.invoiceId);
+        if (Number.isNaN(invoiceId)) {
+            return res.status(400).json({ message: 'Invalid invoice id' });
+        }
+
+        const replies = await replyService.getInvoiceReplies(userId, invoiceId);
+        res.json(replies);
+    } catch (err) {
+        console.error('GET /api/invoices/:invoiceId/replies error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
+// POST /api/invoices/:invoiceId/replies/:replyId/ack
+router.post('/:invoiceId/replies/:replyId/ack', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const invoiceId = Number(req.params.invoiceId);
+        if (Number.isNaN(invoiceId)) {
+            return res.status(400).json({ message: 'Invalid invoice id' });
+        }
+
+        const replyId = Number(req.params.replyId);
+        if (Number.isNaN(replyId)) {
+            return res.status(400).json({ message: 'Invalid reply id' });
+        }
+
+        const reply = await replyService.acknowledgeReply(userId, replyId);
+        res.json(reply);
+    } catch (err) {
+        console.error('POST /api/invoices/:invoiceId/replies/:replyId/ack error:', err);
         res.status(err.statusCode || 500).json({ message: err.message });
     }
 });
