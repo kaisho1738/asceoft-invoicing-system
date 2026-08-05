@@ -22,6 +22,7 @@ export function serializeReply(reply) {
         reply_id: reply.reply_id,
         reminder_id: reply.reminder_id,
         invoice_id: reply.invoice_id || reply.reminders?.invoice_id || null,
+        reply_type: reply.reminders?.reminder_type || null,
         from_email: reply.from_email,
         from_name: reply.from_name,
         subject: reply.subject,

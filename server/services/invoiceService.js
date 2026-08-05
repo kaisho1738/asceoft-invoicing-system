@@ -336,11 +336,13 @@ export async function sendInvoice(userId, invoiceId, body = {}) {
 
     const invoiceLabel = formatInvoiceLabelForSend(invoiceId);
     const dueDate = existingInvoice.due_date;
+    const invoiceMessageId = reminderService.buildInvoiceMessageId(invoiceId);
 
     await sendEmail({
         to: clientEmail,
         subject: `Invoice ${invoiceLabel} from ${companyName}`,
         html: actualInvoice({ clientName, invoiceLabel, dueDate, companyName }),
+        messageId: invoiceMessageId,
         attachments: [
             {
                 filename: attachment.filename,
@@ -353,6 +355,18 @@ export async function sendInvoice(userId, invoiceId, body = {}) {
 
     const invoiceItems = existingInvoice.items || existingInvoice.invoiceitems || [];
     const hasReminders = (await reminderRepo.findByInvoiceId(invoiceId)).length > 0;
+
+    // Track the invoice send as a reminder-type row so client replies to the
+    // invoice email are captured by the reply poller (Message-ID lookup) and
+    // surface in the invoice's notifications.
+    const sentReminder = await reminderRepo.create({
+        invoice_id: invoiceId,
+        reminder_type: 'invoice',
+        status: 'sent',
+        recipient_email: clientEmail,
+        sent_at: new Date().toISOString(),
+    });
+    await reminderRepo.updateMessageId(sentReminder.reminder_id, invoiceMessageId);
 
     const updatedInvoice = await invoiceRepo.update(invoiceId, {
         client_id: existingInvoice.client_id,

@@ -55,6 +55,9 @@ const STATUS_SORT_ORDER = {
 };
 
 function formatReminderLabel(reminderType) {
+  if (reminderType === "invoice") {
+    return "Invoice sent";
+  }
   if (reminderType === "automatic_7_days_before_due_date") {
     return "Automatically send reminders 7 day before due date";
   }
@@ -62,6 +65,10 @@ function formatReminderLabel(reminderType) {
     return "Automatically send reminder 1 day before due date";
   }
   return "Send reminder now";
+}
+
+function formatReplySource(replyType) {
+  return replyType === "invoice" ? "Re: Invoice" : "Re: Reminder";
 }
 
 function formatReminderStatus(status) {
@@ -2230,7 +2237,7 @@ export default function InvoicesPage() {
                             <div className="notification-snippet">{reply.snippet}</div>
                           )}
                           <div className="notification-meta">
-                            {formatReminderTimestamp(reply)} · {reply.from_email}
+                            {formatReplySource(reply.reply_type)} · {formatReminderTimestamp(reply)} · {reply.from_email}
                           </div>
                           {!reply.is_read && (
                             <button
@@ -2249,7 +2256,7 @@ export default function InvoicesPage() {
                     </div>
                   ) : (
                     <div className="reminder-menu-empty">
-                      No notifications yet. Client replies to reminder emails will appear here.
+                      No notifications yet. Client replies to your invoice and reminder emails will appear here.
                     </div>
                   )}
                 </div>

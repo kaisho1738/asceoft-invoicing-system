@@ -18,7 +18,7 @@ export async function findByReminderIds(reminderIds) {
 
     const { data, error } = await supabase
         .from('replies')
-        .select(REPLY_SELECT)
+        .select(`${REPLY_SELECT}, reminders (invoice_id, reminder_type)`)
         .in('reminder_id', reminderIds)
         .order('created_at', { ascending: false })
         .order('reply_id', { ascending: false });
@@ -30,7 +30,7 @@ export async function findByReminderIds(reminderIds) {
 export async function findById(replyId) {
     const { data, error } = await supabase
         .from('replies')
-        .select(`${REPLY_SELECT}, reminders (invoice_id)`)
+        .select(`${REPLY_SELECT}, reminders (invoice_id, reminder_type)`)
         .eq('reply_id', replyId)
         .single();
 

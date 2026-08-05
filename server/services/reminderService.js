@@ -26,9 +26,17 @@ function normalizeReminderType(reminderType) {
     return REMINDER_TYPE_MAP[normalized] || 'send_now';
 }
 
-export function buildReminderMessageId(reminderId, fromAddress = getFromAddress() || 'noreply@asceoft.com') {
+function buildMessageId(prefix, id, fromAddress = getFromAddress() || 'noreply@asceoft.com') {
     const domain = fromAddress.includes('@') ? fromAddress.split('@')[1] : 'asceoft.com';
-    return `<asceoft-reminder-${reminderId}@${domain}>`;
+    return `<asceoft-${prefix}-${id}@${domain}>`;
+}
+
+export function buildReminderMessageId(reminderId, fromAddress) {
+    return buildMessageId('reminder', reminderId, fromAddress);
+}
+
+export function buildInvoiceMessageId(invoiceId, fromAddress) {
+    return buildMessageId('invoice', invoiceId, fromAddress);
 }
 
 function getInvoiceRecipientEmail(invoice) {
