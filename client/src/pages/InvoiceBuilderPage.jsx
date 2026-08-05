@@ -9,11 +9,32 @@ import {
   InvoicePaper,
   CompanyLogo,
   getNormalizedInvoice,
+  fmt,
 } from "../components/templates/InvoiceTemplates";
 
 /* ─────────────────────────────────────────────
    Toast helper
    ───────────────────────────────────────────── */
+function useToast() {
+  const [toast, setToast] = useState({ visible: false, msg: "" });
+  const timerRef = useRef(null);
+
+  const showToast = (msg, duration = 3000) => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    setToast({ visible: true, msg });
+    timerRef.current = setTimeout(() => {
+      setToast({ visible: false, msg: "" });
+    }, duration);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  return { toast, showToast };
+}
 
 /* ─────────────────────────────────────────────
    Main Page Component
