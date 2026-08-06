@@ -5,7 +5,9 @@ export function fmt(n) {
 }
 
 export function getNormalizedInvoice(inv) {
-  if (!inv) return null;
+  if (!inv) {
+    throw new Error("Invoice data not found");
+  }
 
   let idStr;
   let numericId;
@@ -21,15 +23,18 @@ export function getNormalizedInvoice(inv) {
     idStr = inv.id;
     numericId = Number(inv.id);
   } else {
-    idStr = "INV-0000";
-    numericId = 0;
+    throw new Error("Invoice ID not found");
   }
 
-  const rawItems = inv.items || inv.invoiceitems || [];
+  const rawItems = inv.items || inv.invoiceitems;
+  if (!rawItems) {
+    throw new Error("Invoice items not found");
+  }
+
   const mappedItems = rawItems.map((item, idx) => {
-    const qty = Number(item.quantity || item.qty || 1);
-    const unitPrice = Number(item.unit_price || item.unitPrice || item.rate || 0);
-    const total = Number(item.subtotal || item.total || qty * unitPrice);
+    const qty = Number(item.quantity ?? item.qty ?? 1);
+    const unitPrice = Number(item.unit_price ?? item.unitPrice ?? item.rate ?? 0);
+    const total = Number(item.subtotal ?? item.total ?? qty * unitPrice);
     const type = item.item_type || item.type || "service";
     return {
       description: item.description || `Item ${idx + 1}`,
@@ -47,9 +52,9 @@ export function getNormalizedInvoice(inv) {
 
   const subtotal = mappedItems.length > 0
     ? mappedItems.reduce((acc, item) => acc + item.total, 0)
-    : Number(inv.subtotal || inv.total_amount || 0);
+    : Number(inv.total_amount || 0);
 
-  const grandTotal = Number(inv.total_amount || inv.grandTotal || subtotal);
+  const grandTotal = Number(inv.total_amount || subtotal);
   const vat = inv.vat !== undefined ? Number(inv.vat) : 0;
 
   const client = inv.client || {};
@@ -57,13 +62,28 @@ export function getNormalizedInvoice(inv) {
   const contact = client.contactpersons?.[0] || {};
   const company = inv.company || {};
 
+  const status = inv.invoice_status || inv.status;
+  if (!status) {
+    throw new Error("Invoice status not found");
+  }
+
+  const issueDate = inv.invoice_date || inv.issueDate;
+  if (!issueDate) {
+    throw new Error("Invoice date not found");
+  }
+
+  const dueDate = inv.due_date || inv.dueDate;
+  if (!dueDate) {
+    throw new Error("Invoice due date not found");
+  }
+
   return {
     id: idStr,
     numericId,
-    issueDate: inv.invoice_date || inv.issueDate || "N/A",
-    dueDate: inv.due_date || inv.dueDate || "N/A",
+    issueDate,
+    dueDate,
     footer: "Thank you for your business. Please remit by due date.",
-    status: inv.status || " ",
+    status,
     company: {
       name: company.legal_name || company.name || "",
       tin: company.tin || "",
@@ -76,8 +96,7 @@ export function getNormalizedInvoice(inv) {
       name: inv.client_name
         || (client.client_type === "corporate"
           ? client.display_name
-          : `${contact.first_name || ""} ${contact.last_name || ""}`.trim())
-        || "Client",
+          : `${contact.first_name || ""} ${contact.last_name || ""}`.trim()),
       email: billing.email || contact.email || inv.client_email || "",
       address: billing.billing_address || "",
       tin: billing.tin || "",
@@ -255,7 +274,7 @@ export function TemplateCard({
 }
 
 export function MinimalPaper({ invoice, footerNote }) {
-  if (!invoice) return null;
+  if (!invoice) throw new Error("Invoice data not found");
   const company = invoice.company || {};
   const client = invoice.client || {};
   const items = invoice.items || [];
@@ -362,7 +381,7 @@ export function MinimalPaper({ invoice, footerNote }) {
 }
 
 export function ClassicPaper({ invoice, footerNote }) {
-  if (!invoice) return null;
+  if (!invoice) throw new Error("Invoice data not found");
   const company = invoice.company || {};
   const client = invoice.client || {};
   const items = invoice.items || [];
@@ -456,14 +475,15 @@ export function ClassicPaper({ invoice, footerNote }) {
   );
 }
 
-export function FormalPaper({ invoice = {}, footerNote = "" }) {
+export function FormalPaper({ invoice, footerNote = "" }) {
+  if (!invoice) throw new Error("Invoice data not found");
   const {
-    id = "INV-0000",
+    id,
     company = {},
     client = {},
     items = [],
-    issueDate = new Date().toLocaleDateString(),
-    dueDate = new Date().toLocaleDateString(),
+    issueDate,
+    dueDate,
     subtotal = 0,
     vat = 0,
     grandTotal = 0,
@@ -509,7 +529,7 @@ export function FormalPaper({ invoice = {}, footerNote = "" }) {
       <div className="ib-inv-formal-parties">
         <div className="ib-inv-formal-party-block">
           <label className="ib-formal-party-label">FROM</label>
-          <div className="ib-formal-party-name">{company.name || "Company Name"}</div>
+          <div className="ib-formal-party-name">{company.name}</div>
           <div className="ib-formal-party-info">
             {company.address && <div>{company.address}</div>}
             {company.email && <div>{company.email}</div>}
@@ -520,7 +540,7 @@ export function FormalPaper({ invoice = {}, footerNote = "" }) {
 
         <div className="ib-inv-formal-party-block">
           <label className="ib-formal-party-label">BILL TO</label>
-          <div className="ib-formal-party-name">{client.name || "Client Name"}</div>
+          <div className="ib-formal-party-name">{client.name}</div>
           <div className="ib-formal-party-info">
             {client.address && <div>{client.address}</div>}
             {client.email && <div>{client.email}</div>}
@@ -545,7 +565,7 @@ export function FormalPaper({ invoice = {}, footerNote = "" }) {
             items.map((item, i) => (
               <tr key={i}>
                 <td>
-                  <div className="ib-formal-item-desc">{item.description || "Item"}</div>
+                  <div className="ib-formal-item-desc">{item.description}</div>
                   {item.type && (
                     <div style={{ fontSize: 10, color: "#888", marginTop: 2, textTransform: "uppercase", fontWeight: 500 }}>
                       {item.type}
@@ -601,7 +621,7 @@ export function FormalPaper({ invoice = {}, footerNote = "" }) {
       {/* ─── FOOTER ─── */}
       <div className="ib-inv-formal-footer">
         <div className="ib-formal-footer-text">
-          {footerNote || "Thank you for your business"}
+          {footerNote}
         </div>
       </div>
     </div>
@@ -609,6 +629,7 @@ export function FormalPaper({ invoice = {}, footerNote = "" }) {
 }
 
 export function InvoicePaper({ templateId = "minimal", invoice, footerNote }) {
+  if (!invoice) throw new Error("Invoice data not found");
   if (templateId === "classic") {
     return <ClassicPaper invoice={invoice} footerNote={footerNote} />;
   }
