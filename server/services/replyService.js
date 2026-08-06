@@ -43,6 +43,14 @@ export async function getInvoiceReplies(userId, invoiceId) {
     const reminders = await reminderRepo.findByInvoiceId(invoiceId);
     const replies = await replyRepo.findByReminderIds(reminders.map((r) => r.reminder_id));
 
+    if (replies.length > 0 && (!invoice.payment_status || invoice.payment_status === 'awaiting')) {
+        try {
+            await invoiceRepo.updatePaymentStatus(invoiceId, 'pending');
+        } catch (err) {
+            console.error(`[replyService] Failed to auto-sync payment_status for invoice ${invoiceId}:`, err.message || err);
+        }
+    }
+
     return replies.map((reply) =>
         serializeReply({ ...reply, invoice_id: invoice.invoice_id }),
     );

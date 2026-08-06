@@ -140,15 +140,31 @@ export async function writeOffInvoicesByClientId(clientId, voidReason = 'Client 
     const { data, error } = await supabase
         .from('invoices')
         .update({
-            status: 'written off',
+            invoice_status: 'written off',
             void_reason: voidReason,
             voided_at: new Date().toISOString()
         })
         .eq('client_id', clientId)
-        .neq('status', 'paid')
+        .neq('invoice_status', 'paid')
         .select();
 
     if (error) throw error;
     return data || [];
+}
+
+export async function updatePaymentStatus(invoiceId, paymentStatus, extraFields = {}) {
+    const { data, error } = await supabase
+        .from('invoices')
+        .update({
+            payment_status: paymentStatus,
+            ...extraFields,
+            updated_at: new Date().toISOString(),
+        })
+        .eq('invoice_id', invoiceId)
+        .select()
+        .single();
+
+    if (error) throw error;
+    return findById(invoiceId);
 }
 

@@ -7,18 +7,20 @@ import {
   createInvoice,
   updateInvoice,
   voidInvoice,
+  updateInvoicePaymentStatus,
   fetchInvoiceReminders,
   createInvoiceReminder,
   fetchInvoiceNotifications,
   acknowledgeNotification,
 } from "../api";
 import AppShell from "../components/AppShell";
-import { SEED_INVOICES } from "../data/mockInvoices";
 import {
   addDaysISO,
   formatCurrency,
   formatDisplayDate,
   formatInvoiceId,
+  formatPaymentStatus,
+  paymentStatusBadgeClass,
   getDisplayName,
   lineSubtotal,
   matchesInvoiceSearch,
@@ -251,12 +253,12 @@ function compareInvoicesBySort(a, b, sortBy, sortOrder) {
     const nameB = (b.client_name || formatInvoiceId(b.invoice_id)).toLowerCase();
     if (nameA !== nameB) return nameA.localeCompare(nameB) * orderMult;
   } else if (sortBy === "status") {
-    const statusA = getStatusSortRank(a.status);
-    const statusB = getStatusSortRank(b.status);
+    const statusA = getStatusSortRank(getInvoiceStatus(a));
+    const statusB = getStatusSortRank(getInvoiceStatus(b));
     if (statusA !== statusB) return (statusA - statusB) * orderMult;
 
-    const labelA = formatInvoiceStatus(a.status).toLowerCase();
-    const labelB = formatInvoiceStatus(b.status).toLowerCase();
+    const labelA = formatInvoiceStatus(getInvoiceStatus(a)).toLowerCase();
+    const labelB = formatInvoiceStatus(getInvoiceStatus(b)).toLowerCase();
     if (labelA !== labelB) return labelA.localeCompare(labelB) * orderMult;
   } else {
     const dateA = a.created_at ? new Date(a.created_at).getTime() : (a.invoice_date ? new Date(a.invoice_date).getTime() : (a.invoice_id || 0));
@@ -292,12 +294,16 @@ function isSameCalendarDay(dateValue, dayDate) {
     && parsedDate.getDate() === dayDate.getDate();
 }
 
+function getInvoiceStatus(invoice) {
+  return invoice?.invoice_status || invoice?.status || "unpaid";
+}
+
 function canEditInvoice(invoice) {
-  return invoice?.status === "unpaid";
+  return getInvoiceStatus(invoice) === "unpaid";
 }
 
 function canVoidInvoice(invoice) {
-  return invoice?.status === "unpaid";
+  return getInvoiceStatus(invoice) === "unpaid";
 }
 
 export default function InvoicesPage() {
@@ -340,7 +346,30 @@ export default function InvoicesPage() {
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [editingInvoiceId, setEditingInvoiceId] = useState(null);
   const [invoiceStatus, setInvoiceStatus] = useState("unpaid");
+  const [paymentStatusLoading, setPaymentStatusLoading] = useState(false);
   const refreshMessageTimer = useRef(null);
+
+  async function handleUpdatePaymentStatus(invoiceId, targetPaymentStatus) {
+    if (!invoiceId || paymentStatusLoading) return;
+    try {
+      setPaymentStatusLoading(true);
+      setError("");
+      const token = await getToken();
+      const updatedInvoice = await updateInvoicePaymentStatus(token, invoiceId, targetPaymentStatus);
+
+      setInvoices((prev) =>
+        prev.map((inv) => (inv.invoice_id === invoiceId ? updatedInvoice : inv))
+      );
+      if (selectedInvoice && selectedInvoice.invoice_id === invoiceId) {
+        setSelectedInvoice(updatedInvoice);
+      }
+    } catch (err) {
+      console.error("Failed to update payment status:", err);
+      setError(err.message || "Failed to update payment status");
+    } finally {
+      setPaymentStatusLoading(false);
+    }
+  }
 
   const [filterModalOpen, setFilterModalOpen] = useState(false);
   const [sortBy, setSortBy] = useState("created_at");
@@ -783,7 +812,7 @@ export default function InvoicesPage() {
         invoice_date: invoiceDate,
         due_date: dueDate,
         total_amount: total,
-        status: editingInvoiceId ? invoiceStatus : getEffectiveInvoiceStatus("unpaid"),
+        invoice_status: editingInvoiceId ? invoiceStatus : getEffectiveInvoiceStatus("unpaid"),
         items: validItems,
         send_reminder_immediately: !editingInvoiceId && sendReminderImmediately,
       };
@@ -883,6 +912,16 @@ export default function InvoicesPage() {
       ]);
       setReminderMenuHistory(reminders);
       setNotificationsHistory(notifications);
+
+      if (notifications.length > 0 && (!invoice.payment_status || invoice.payment_status === 'awaiting')) {
+        const updated = { ...invoice, payment_status: 'pending' };
+        setInvoices((prev) =>
+          prev.map((inv) => (inv.invoice_id === invoice.invoice_id ? updated : inv))
+        );
+        if (selectedInvoice && selectedInvoice.invoice_id === invoice.invoice_id) {
+          setSelectedInvoice(updated);
+        }
+      }
       setError("");
     } catch (err) {
       setError(err.message);
@@ -1135,14 +1174,15 @@ export default function InvoicesPage() {
                       <th>Date</th>
                       <th>Due</th>
                       <th>Amount</th>
-                      <th>Status</th>
+                      <th>Invoice Status</th>
+                      <th>Payment Status</th>
                       <th style={{ width: 100 }} />
                     </tr>
                   </thead>
                   <tbody>
                     {filteredInvoices.length === 0 ? (
                       <tr className="empty-row">
-                        <td colSpan={7}>No invoices match your search.</td>
+                        <td colSpan={8}>No invoices match your search.</td>
                       </tr>
                     ) : (
                       currentPageInvoices.map((invoice) => (
@@ -1160,8 +1200,13 @@ export default function InvoicesPage() {
                           <td>{formatDisplayDate(invoice.due_date)}</td>
                           <td className="amount-cell">{formatCurrency(invoice.total_amount)}</td>
                           <td>
-                            <span className={`badge ${statusBadgeClass(invoice.status)}`}>
-                              {formatInvoiceStatus(invoice.status)}
+                            <span className={`badge ${statusBadgeClass(getInvoiceStatus(invoice))}`}>
+                              {formatInvoiceStatus(getInvoiceStatus(invoice))}
+                            </span>
+                          </td>
+                          <td>
+                            <span className={`badge ${paymentStatusBadgeClass(invoice.payment_status)}`}>
+                              {formatPaymentStatus(invoice.payment_status)}
                             </span>
                           </td>
                           <td>
@@ -1466,14 +1511,44 @@ export default function InvoicesPage() {
                     </div>
                     <div>
                       <div style={{ fontSize: "11px", color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: "4px" }}>
-                        Status
+                        Invoice Status
                       </div>
                       <div>
-                        <span className={`badge ${statusBadgeClass(selectedInvoice.status)}`}>
-                          {formatInvoiceStatus(selectedInvoice.status)}
+                        <span className={`badge ${statusBadgeClass(getInvoiceStatus(selectedInvoice))}`}>
+                          {formatInvoiceStatus(getInvoiceStatus(selectedInvoice))}
                         </span>
                       </div>
                     </div>
+                    <div>
+                      <div style={{ fontSize: "11px", color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: "4px" }}>
+                        Payment Status
+                      </div>
+                      <div>
+                        <span className={`badge ${paymentStatusBadgeClass(selectedInvoice.payment_status)}`}>
+                          {formatPaymentStatus(selectedInvoice.payment_status)}
+                        </span>
+                      </div>
+                    </div>
+                    <Show when={(has) => has({ role: "org:admin" })}>
+                      <div style={{ gridColumn: "1 / -1", marginTop: "4px" }}>
+                        <div style={{ fontSize: "11px", color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: "6px" }}>
+                          Admin Payment Verification
+                        </div>
+                        <div className="status-control-row">
+                          {["awaiting", "pending", "approved", "rejected"].map((pStatus) => (
+                            <button
+                              key={pStatus}
+                              type="button"
+                              className={`status-choice${(selectedInvoice.payment_status || "awaiting") === pStatus ? " active" : ""}`}
+                              onClick={() => handleUpdatePaymentStatus(selectedInvoice.invoice_id, pStatus)}
+                              disabled={paymentStatusLoading}
+                            >
+                              {formatPaymentStatus(pStatus)}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </Show>
                     {selectedInvoice.status === "voided" && selectedInvoice.void_reason && (
                       <div style={{ gridColumn: "1 / -1" }}>
                         <div style={{ fontSize: "11px", color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: "4px" }}>
@@ -2175,55 +2250,55 @@ export default function InvoicesPage() {
 
             <div className="reminder-menu-body">
               {reminderMenuTab === "reminders" ? (
-              <>
-              <div className="reminder-menu-section">
-                <div className="reminder-menu-section-label">History</div>
-                {reminderMenuLoading ? (
-                  <div className="reminder-menu-empty">Loading reminder history...</div>
-                ) : reminderMenuHistory.length > 0 ? (
-                  <div className="reminder-history-list">
-                    {reminderMenuHistory.map((reminder) => (
-                      <div key={reminder.reminder_id} className="reminder-history-item">
-                        <div className="reminder-history-topline">
-                          <strong>{formatReminderLabel(reminder.reminder_type)}</strong>
-                          <span className={`reminder-status reminder-status-${reminder.status}`}>
-                            {formatReminderStatus(reminder.status)}
-                          </span>
-                        </div>
-                        <div className="reminder-history-meta">
-                          {formatReminderTimestamp(reminder)} · {reminder.recipient_email}
-                        </div>
+                <>
+                  <div className="reminder-menu-section">
+                    <div className="reminder-menu-section-label">History</div>
+                    {reminderMenuLoading ? (
+                      <div className="reminder-menu-empty">Loading reminder history...</div>
+                    ) : reminderMenuHistory.length > 0 ? (
+                      <div className="reminder-history-list">
+                        {reminderMenuHistory.map((reminder) => (
+                          <div key={reminder.reminder_id} className="reminder-history-item">
+                            <div className="reminder-history-topline">
+                              <strong>{formatReminderLabel(reminder.reminder_type)}</strong>
+                              <span className={`reminder-status reminder-status-${reminder.status}`}>
+                                {formatReminderStatus(reminder.status)}
+                              </span>
+                            </div>
+                            <div className="reminder-history-meta">
+                              {formatReminderTimestamp(reminder)} · {reminder.recipient_email}
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                    ))}
+                    ) : (
+                      <div className="reminder-menu-empty">No reminders have been sent yet.</div>
+                    )}
                   </div>
-                ) : (
-                  <div className="reminder-menu-empty">No reminders have been sent yet.</div>
-                )}
-              </div>
 
-              <div className="reminder-menu-section">
-                <div className="reminder-menu-section-label">Actions</div>
-                <div className="reminder-action-list">
-                  {REMINDER_ACTIONS.map((action) => (
-                    <button
-                      key={action.value}
-                      type="button"
-                      className="reminder-action-card"
-                      onClick={() => handleReminderAction(action.value)}
-                      disabled={reminderActionLoading === action.value}
-                    >
-                      <div className="reminder-action-card-topline">
-                        <span>{action.label}</span>
-                        {reminderActionLoading === action.value && (
-                          <i className="ti ti-loader reminder-spinner" />
-                        )}
-                      </div>
-                      <div className="reminder-action-card-meta">{action.description}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-              </>
+                  <div className="reminder-menu-section">
+                    <div className="reminder-menu-section-label">Actions</div>
+                    <div className="reminder-action-list">
+                      {REMINDER_ACTIONS.map((action) => (
+                        <button
+                          key={action.value}
+                          type="button"
+                          className="reminder-action-card"
+                          onClick={() => handleReminderAction(action.value)}
+                          disabled={reminderActionLoading === action.value}
+                        >
+                          <div className="reminder-action-card-topline">
+                            <span>{action.label}</span>
+                            {reminderActionLoading === action.value && (
+                              <i className="ti ti-loader reminder-spinner" />
+                            )}
+                          </div>
+                          <div className="reminder-action-card-meta">{action.description}</div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
               ) : (
                 <div className="reminder-menu-section">
                   <div className="reminder-menu-section-label">Notifications</div>

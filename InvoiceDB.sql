@@ -7,6 +7,7 @@ CREATE TYPE PaymentMethod AS ENUM ('cash', 'gcash', 'bank_transfer', 'card');
 CREATE TYPE Role AS ENUM ('admin', 'employee', 'client');
 CREATE TYPE ClientType AS ENUM ('individual', 'corporate');
 CREATE TYPE DocumentStatus AS ENUM ('pending', 'approved', 'rejected');
+CREATE TYPE PaymentStatus AS ENUM ('awaiting', 'pending', 'approved', 'rejected');
 -- ========
 -- TABLES
 -- ========
@@ -83,7 +84,8 @@ CREATE TABLE invoices (
   invoice_date DATE,
   due_date DATE,
   total_amount DECIMAL,
-  status InvoiceStatus,
+  invoice_status InvoiceStatus,
+  payment_status PaymentStatus DEFAULT 'awaiting',
   void_reason TEXT,
   voided_at TIMESTAMP,
   created_at TIMESTAMP DEFAULT now(),

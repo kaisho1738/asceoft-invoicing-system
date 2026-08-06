@@ -226,4 +226,31 @@ router.post('/:invoiceId/send', requireAuth(), async (req, res) => {
     }
 });
 
+// PATCH /api/invoices/:invoiceId/payment-status
+router.patch('/:invoiceId/payment-status', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const invoiceId = Number(req.params.invoiceId);
+        if (Number.isNaN(invoiceId)) {
+            return res.status(400).json({ message: 'Invalid invoice id' });
+        }
+
+        const { payment_status, paymentStatus } = req.body;
+        const targetStatus = payment_status || paymentStatus;
+        if (!targetStatus) {
+            return res.status(400).json({ message: 'payment_status is required' });
+        }
+
+        const result = await invoiceService.updatePaymentStatus(userId, invoiceId, targetStatus);
+        res.json(result);
+    } catch (err) {
+        console.error('PATCH /api/invoices/:invoiceId/payment-status error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
 export default router;

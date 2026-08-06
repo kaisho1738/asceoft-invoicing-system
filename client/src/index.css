@@ -1135,6 +1135,11 @@ tbody td {
   color: #991b1b;
 }
 
+.badge-awaiting {
+  background: #f1efe8;
+  color: #5f5e5a;
+}
+
 .action-dots {
   display: flex;
   gap: 4px;

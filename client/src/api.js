@@ -162,6 +162,18 @@ export async function voidInvoice(token, invoiceId, voidData) {
   return handleResponse(response);
 }
 
+export async function updateInvoicePaymentStatus(token, invoiceId, paymentStatus) {
+  const response = await fetch(`${API_BASE}/invoices/${invoiceId}/payment-status`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify({ payment_status: paymentStatus })
+  });
+  return handleResponse(response);
+}
+
 export async function fetchClientDocuments(token, customerId) {
   const response = await fetch(`${API_BASE}/clients/${customerId}/documents`, {
     headers: { Authorization: `Bearer ${token}` }

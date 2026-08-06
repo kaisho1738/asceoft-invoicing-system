@@ -353,7 +353,7 @@ export default function ClientsPage() {
 
   const overdueTotal = useMemo(() => {
     return organizationInvoices
-      .filter((invoice) => invoice.status === "overdue")
+      .filter((invoice) => invoice.invoice_status === "overdue")
       .reduce((total, invoice) => total + Number(invoice.total_amount || 0), 0);
   }, [organizationInvoices]);
 
@@ -366,7 +366,7 @@ export default function ClientsPage() {
         return Boolean(dueDate)
           && dueDate > today
           && dueDate <= cutoff
-          && !["paid", "voided"].includes(invoice.status);
+          && !["paid", "voided"].includes(invoice.invoice_status);
       })
       .reduce((total, invoice) => total + Number(invoice.total_amount || 0), 0);
   }, [organizationInvoices]);
@@ -475,7 +475,7 @@ export default function ClientsPage() {
 
     const clientInvoices = organizationInvoices.filter((inv) => inv.client_id === client.customer_id);
     const unpaidInvoices = clientInvoices.filter((inv) =>
-      ["unpaid", "overdue", "partial", "not sent"].includes(String(inv.status).toLowerCase())
+      ["unpaid", "overdue", "partial", "not sent"].includes(String(inv.invoice_status).toLowerCase())
     );
 
     let defaultTmpl = null;
@@ -1247,7 +1247,7 @@ export default function ClientsPage() {
                         <span>{inv.invoice_id}</span>
                         <span>{formatCurrency(inv.total_amount)}</span>
                         <span>{formatDisplayDate(inv.invoice_date)}</span>
-                        <span>{inv.status}</span>
+                        <span>{inv.invoice_status}</span>
                       </div>
                     ))}
                   </div>

@@ -28,7 +28,8 @@ function serializeInvoice(invoice, { hasReminders = false } = {}) {
         invoice_date: invoice.invoice_date,
         due_date: invoice.due_date,
         total_amount: invoice.total_amount,
-        status: getDisplayInvoiceStatus(invoice, hasReminders),
+        invoice_status: getDisplayInvoiceStatus(invoice, hasReminders),
+        payment_status: invoice.payment_status || 'awaiting',
         void_reason: invoice.void_reason || '',
         voided_at: invoice.voided_at || null,
         created_at: invoice.created_at || null,
@@ -50,7 +51,7 @@ function serializeInvoice(invoice, { hasReminders = false } = {}) {
 }
 
 function getDisplayInvoiceStatus(invoice, hasReminders) {
-    const storedStatus = normalizeStoredStatus(invoice.status);
+    const storedStatus = invoice.invoice_status;
 
     if (storedStatus === 'written off') {
         return 'written off';
@@ -104,29 +105,16 @@ function normalizeInvoiceItems(items = []) {
         });
 }
 
-function normalizeStatus(status) {
-    if (!status) return 'unpaid';
-    const statusMap = {
-        'pending': 'unpaid',
-        'partial': 'unpaid',
-        'paid': 'paid',
-        'not sent': 'unpaid',
-        'unpaid': 'unpaid',
-        'voided': 'voided',
-        'cancelled': 'voided',
-        'overdue': 'overdue',
-        'written off': 'written off',
-        'written_off': 'written off',
-    };
-    const normalized = String(status).trim().toLowerCase();
-    return statusMap[normalized] || 'unpaid';
-}
+const VALID_INVOICE_STATUSES = new Set(['unpaid', 'paid', 'overdue', 'voided', 'written off']);
 
-function normalizeStoredStatus(status) {
-    if (!status) return 'unpaid';
+function normalizeInvoiceStatus(status) {
+    if (!status || !String(status).trim()) {
+        throw Object.assign(new Error('Invoice status is required'), { statusCode: 400 });
+    }
     const normalized = String(status).trim().toLowerCase();
-    if (normalized === 'cancelled') return 'voided';
-    if (normalized === 'written off' || normalized === 'written_off') return 'written off';
+    if (!VALID_INVOICE_STATUSES.has(normalized)) {
+        throw Object.assign(new Error('Invalid invoice status'), { statusCode: 400 });
+    }
     return normalized;
 }
 
@@ -139,6 +127,13 @@ function todayISO() {
     return new Date().toISOString().slice(0, 10);
 }
 
+function normalizePaymentStatus(status) {
+    if (!status) return 'awaiting';
+    const validStatuses = ['awaiting', 'pending', 'approved', 'rejected'];
+    const normalized = String(status).trim().toLowerCase();
+    return validStatuses.includes(normalized) ? normalized : 'awaiting';
+}
+
 export function normalizeInvoicePayload(body, { companyId, userId, internalUserId }) {
     const normalizedItems = normalizeInvoiceItems(body.items);
     const totalAmount = Number(body.total_amount ?? normalizedItems.reduce((sum, item) => sum + item.subtotal, 0));
@@ -149,7 +144,8 @@ export function normalizeInvoicePayload(body, { companyId, userId, internalUserI
         invoice_date: body.invoice_date || null,
         due_date: body.due_date || null,
         total_amount: totalAmount,
-        status: normalizeStatus(body.status),
+        invoice_status: normalizeInvoiceStatus(body.invoice_status),
+        payment_status: normalizePaymentStatus(body.payment_status),
         void_reason: body.void_reason || null,
         voided_at: body.voided_at || null,
         created_by: internalUserId,
@@ -278,7 +274,7 @@ export async function voidInvoice(userId, invoiceId, body = {}) {
         invoice_date: existingInvoice.invoice_date,
         due_date: existingInvoice.due_date,
         total_amount: existingInvoice.total_amount,
-        status: 'voided',
+        invoice_status: 'voided',
         void_reason: voidReason,
         voided_at: new Date().toISOString(),
         created_by: existingInvoice.created_by,
@@ -292,7 +288,7 @@ export async function voidInvoice(userId, invoiceId, body = {}) {
         invoice_date: existingInvoice.invoice_date,
         due_date: existingInvoice.due_date,
         total_amount: existingInvoice.total_amount,
-        status: 'unpaid',
+        invoice_status: 'unpaid',
         created_by: internalUserId,
         updated_by: internalUserId,
         items: invoiceItems,
@@ -374,7 +370,7 @@ export async function sendInvoice(userId, invoiceId, body = {}) {
         invoice_date: existingInvoice.invoice_date,
         due_date: existingInvoice.due_date,
         total_amount: existingInvoice.total_amount,
-        status: existingInvoice.status,
+        invoice_status: existingInvoice.invoice_status,
         void_reason: existingInvoice.void_reason,
         voided_at: existingInvoice.voided_at,
         created_by: existingInvoice.created_by,
@@ -409,6 +405,32 @@ export async function writeOffClientInvoices(userId, clientId, voidReason = 'Cli
     }
 
     return invoiceRepo.writeOffInvoicesByClientId(clientId, voidReason);
+}
+
+export async function updatePaymentStatus(userId, invoiceId, paymentStatus) {
+    const companyId = await getUserCompanyId(userId);
+    const existingInvoice = await invoiceRepo.findById(invoiceId);
+
+    if (!existingInvoice || existingInvoice.company_id !== companyId) {
+        throw Object.assign(new Error('Invoice not found'), { statusCode: 404 });
+    }
+
+    const validStatuses = ['awaiting', 'pending', 'approved', 'rejected'];
+    const normalizedPaymentStatus = String(paymentStatus).trim().toLowerCase();
+    if (!validStatuses.includes(normalizedPaymentStatus)) {
+        throw Object.assign(new Error('Invalid payment status'), { statusCode: 400 });
+    }
+
+    const extraFields = {};
+    if (normalizedPaymentStatus === 'approved') {
+        extraFields.invoice_status = 'paid';
+    } else if (existingInvoice.payment_status === 'approved' && normalizedPaymentStatus !== 'approved') {
+        extraFields.invoice_status = 'unpaid';
+    }
+
+    const updated = await invoiceRepo.updatePaymentStatus(invoiceId, normalizedPaymentStatus, extraFields);
+    const hasReminders = (await reminderRepo.findByInvoiceId(invoiceId)).length > 0;
+    return serializeInvoice(updated, { hasReminders });
 }
 
 async function getUserCompanyId(userId) {

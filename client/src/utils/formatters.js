@@ -63,13 +63,30 @@ export function matchesClientSearch(client, query) {
   return haystack.includes(q);
 }
 
+export function formatPaymentStatus(status) {
+  if (status === "approved") return "Approved";
+  if (status === "pending") return "Pending Review";
+  if (status === "rejected") return "Rejected";
+  if (status === "awaiting") return "Awaiting Payment";
+  return status || "Awaiting Payment";
+}
+
+export function paymentStatusBadgeClass(status) {
+  if (status === "approved") return "badge-active";
+  if (status === "pending") return "badge-pending";
+  if (status === "rejected") return "badge-rejected";
+  if (status === "awaiting") return "badge-awaiting";
+  return "badge-awaiting";
+}
+
 export function matchesInvoiceSearch(invoice, query) {
   const q = query.toLowerCase();
   const haystack = [
     formatInvoiceId(invoice.invoice_id),
     String(invoice.invoice_id),
     invoice.client_name,
-    invoice.status,
+    invoice.invoice_status,
+    invoice.payment_status,
     invoice.invoice_date,
     invoice.due_date,
     invoice.client_email,

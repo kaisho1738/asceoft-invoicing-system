@@ -127,6 +127,15 @@ async function handleMatchedReply(parsed, reminderId) {
     } else {
         console.log(`[ReplyPoller] Duplicate reply for reminder ${reminderId}; email_message_id already stored.`);
     }
+
+    if (!invoice.payment_status || invoice.payment_status === 'awaiting') {
+        try {
+            await invoiceRepo.updatePaymentStatus(invoice.invoice_id, 'pending');
+            console.log(`[ReplyPoller] Updated invoice ${invoice.invoice_id} payment_status to 'pending'`);
+        } catch (updateErr) {
+            console.error(`[ReplyPoller] Failed to update payment_status for invoice ${invoice.invoice_id}:`, updateErr.message || updateErr);
+        }
+    }
 }
 
 export async function pollInbox() {
