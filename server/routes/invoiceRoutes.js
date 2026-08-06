@@ -245,7 +245,7 @@ router.patch('/:invoiceId/payment-status', requireAuth(), async (req, res) => {
             return res.status(400).json({ message: 'payment_status is required' });
         }
 
-        const result = await invoiceService.updatePaymentStatus(userId, invoiceId, targetStatus);
+        const result = await invoiceService.updatePaymentStatus(userId, invoiceId, targetStatus, req.body);
         res.json(result);
     } catch (err) {
         console.error('PATCH /api/invoices/:invoiceId/payment-status error:', err);

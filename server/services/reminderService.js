@@ -39,13 +39,13 @@ export function buildInvoiceMessageId(invoiceId, fromAddress) {
     return buildMessageId('invoice', invoiceId, fromAddress);
 }
 
-function getInvoiceRecipientEmail(invoice) {
+export function getInvoiceRecipientEmail(invoice) {
     const contact = invoice.client?.contactpersons?.[0] || {};
     const billing = invoice.client?.billinginformation?.[0] || {};
     return billing.email || contact.email || '';
 }
 
-function getInvoiceClientName(invoice) {
+export function getInvoiceClientName(invoice) {
     const client = invoice.client || {};
     if (client.client_type === 'corporate') {
         return client.display_name || '';
@@ -91,11 +91,11 @@ async function getInvoiceForCompany(userId, invoiceId) {
     return { invoice, companyId };
 }
 
-function formatInvoiceLabel(invoiceId) {
+export function formatInvoiceLabel(invoiceId) {
     return `INV-${String(invoiceId).padStart(4, '0')}`;
 }
 
-function formatDisplayDate(dateISO) {
+export function formatDisplayDate(dateISO) {
     if (!dateISO) return '';
     const datePart = String(dateISO).slice(0, 10);
     const date = new Date(`${datePart}T00:00:00`);
@@ -106,7 +106,7 @@ function formatDisplayDate(dateISO) {
     return `${day}/${month}/${year}`;
 }
 
-function formatCurrency(amount) {
+export function formatCurrency(amount) {
     const numericAmount = Number(amount) || 0;
     return `₱${numericAmount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }

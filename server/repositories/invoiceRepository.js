@@ -30,6 +30,18 @@ const INVOICE_SELECT = `
   )
 `;
 
+function mapInvoiceRow(row) {
+    if (!row) return row;
+    const { invoice_status, ...rest } = row;
+    return { ...rest, status: invoice_status };
+}
+
+function mapInvoiceFields(fields) {
+    if (!fields) return fields;
+    const { status, ...rest } = fields;
+    return { ...rest, ...(status !== undefined ? { invoice_status: status } : {}) };
+}
+
 export async function findAllByCompanyId(companyId) {
     const { data, error } = await supabase
         .from('invoices')
@@ -37,7 +49,7 @@ export async function findAllByCompanyId(companyId) {
         .eq('company_id', companyId);
 
     if (error) throw error;
-    return data || [];
+    return (data || []).map(mapInvoiceRow);
 }
 
 export async function findById(invoiceId) {
@@ -48,7 +60,7 @@ export async function findById(invoiceId) {
         .single();
 
     if (error) throw error;
-    return data;
+    return mapInvoiceRow(data);
 }
 
 export async function findByClientId(clientId) {
@@ -58,14 +70,14 @@ export async function findByClientId(clientId) {
         .eq('client_id', clientId);
 
     if (error) throw error;
-    return data || [];
+    return (data || []).map(mapInvoiceRow);
 }
 
 export async function create(invoiceData) {
     const { items = [], invoice_id, ...invoiceFields } = invoiceData;
     const { data, error } = await supabase
         .from('invoices')
-        .insert(invoiceFields)
+        .insert(mapInvoiceFields(invoiceFields))
         .select()
         .single();
 
@@ -94,7 +106,7 @@ export async function update(invoiceId, updates) {
     const { items = [], invoice_id, ...invoiceFields } = updates;
     const { data, error } = await supabase
         .from('invoices')
-        .update(invoiceFields)
+        .update(mapInvoiceFields(invoiceFields))
         .eq('invoice_id', invoiceId)
         .select()
         .single();
@@ -149,22 +161,21 @@ export async function writeOffInvoicesByClientId(clientId, voidReason = 'Client 
         .select();
 
     if (error) throw error;
-    return data || [];
+    return (data || []).map(mapInvoiceRow);
 }
 
 export async function updatePaymentStatus(invoiceId, paymentStatus, extraFields = {}) {
-    const { data, error } = await supabase
+    const { error } = await supabase
         .from('invoices')
-        .update({
-            payment_status: paymentStatus,
-            ...extraFields,
-            updated_at: new Date().toISOString(),
-        })
+        .update({ payment_status: paymentStatus, ...extraFields })
         .eq('invoice_id', invoiceId)
         .select()
         .single();
 
     if (error) throw error;
+
+    // Re-fetch with related data (client billing/contact) so callers can
+    // build emails and serialize the full invoice shape.
     return findById(invoiceId);
 }
 

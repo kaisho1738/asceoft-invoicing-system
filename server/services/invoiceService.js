@@ -3,7 +3,7 @@ import * as invoiceRepo from '../repositories/invoiceRepository.js';
 import * as reminderRepo from '../repositories/reminderRepository.js';
 import * as reminderService from './reminderService.js';
 import { sendEmail } from '../config/email.js'
-import { actualInvoice } from './emailTemplates.js'
+import { actualInvoice, paymentApproved, paymentRejected } from './emailTemplates.js'
 /*
 Service functions for invoice ops.
 Handles verfications/requirements before calling repository functions.
@@ -413,7 +413,7 @@ export async function writeOffClientInvoices(userId, clientId, voidReason = 'Cli
     return invoiceRepo.writeOffInvoicesByClientId(clientId, voidReason);
 }
 
-export async function updatePaymentStatus(userId, invoiceId, paymentStatus) {
+export async function updatePaymentStatus(userId, invoiceId, paymentStatus, body = {}) {
     const companyId = await getUserCompanyId(userId);
     const existingInvoice = await invoiceRepo.findById(invoiceId);
 
@@ -427,6 +427,17 @@ export async function updatePaymentStatus(userId, invoiceId, paymentStatus) {
         throw Object.assign(new Error('Invalid payment status'), { statusCode: 400 });
     }
 
+    const statusChanged = existingInvoice.payment_status !== normalizedPaymentStatus;
+
+    // A rejected payment must always carry an explanation for the client.
+    let rejectionMessage = '';
+    if (statusChanged && normalizedPaymentStatus === 'rejected') {
+        rejectionMessage = String(body.message || body.rejectionMessage || '').trim();
+        if (!rejectionMessage) {
+            throw Object.assign(new Error('Rejection message is required'), { statusCode: 400 });
+        }
+    }
+
     const extraFields = {};
     if (normalizedPaymentStatus === 'approved') {
         extraFields.invoice_status = 'paid';
@@ -436,7 +447,81 @@ export async function updatePaymentStatus(userId, invoiceId, paymentStatus) {
 
     const updated = await invoiceRepo.updatePaymentStatus(invoiceId, normalizedPaymentStatus, extraFields);
     const hasReminders = (await reminderRepo.findByInvoiceId(invoiceId)).length > 0;
+
+    // Notify the client by email only when the status actually changed,
+    // so repeated clicks on the same status don't spam the client.
+    if (statusChanged) {
+        if (normalizedPaymentStatus === 'approved') {
+            sendPaymentApprovedEmail(existingInvoice, companyId).catch((err) =>
+                console.error('Payment approval email failed:', err.message),
+            );
+        } else if (normalizedPaymentStatus === 'rejected') {
+            sendPaymentRejectedEmail(existingInvoice, rejectionMessage, companyId).catch((err) =>
+                console.error('Payment rejection email failed:', err.message),
+            );
+        }
+    }
+
     return serializeInvoice(updated, { hasReminders });
+}
+
+async function sendPaymentApprovedEmail(invoice, companyId) {
+    const recipientEmail = reminderService.getInvoiceRecipientEmail(invoice);
+    if (!recipientEmail) {
+        console.warn(`No recipient email for invoice ${invoice.invoice_id}, skipping payment approval email`);
+        return;
+    }
+
+    const companyName = await getCompanyName(companyId);
+    await sendEmail({
+        to: recipientEmail,
+        subject: `Payment Approved — ${reminderService.formatInvoiceLabel(invoice.invoice_id)}`,
+        html: paymentApproved({
+            clientName: reminderService.getInvoiceClientName(invoice),
+            invoiceLabel: reminderService.formatInvoiceLabel(invoice.invoice_id),
+            amountLabel: reminderService.formatCurrency(invoice.total_amount),
+            companyName,
+        }),
+    });
+}
+
+async function sendPaymentRejectedEmail(invoice, rejectionMessage, companyId) {
+    const recipientEmail = reminderService.getInvoiceRecipientEmail(invoice);
+    if (!recipientEmail) {
+        console.warn(`No recipient email for invoice ${invoice.invoice_id}, skipping payment rejection email`);
+        return;
+    }
+
+    const companyName = await getCompanyName(companyId);
+    await sendEmail({
+        to: recipientEmail,
+        subject: `Payment Rejected — ${reminderService.formatInvoiceLabel(invoice.invoice_id)}`,
+        html: paymentRejected({
+            clientName: reminderService.getInvoiceClientName(invoice),
+            invoiceLabel: reminderService.formatInvoiceLabel(invoice.invoice_id),
+            amountLabel: reminderService.formatCurrency(invoice.total_amount),
+            message: escapeHtml(rejectionMessage),
+            companyName,
+        }),
+    });
+}
+
+async function getCompanyName(companyId) {
+    const { data } = await supabase
+        .from('company')
+        .select('legal_name')
+        .eq('company_id', companyId)
+        .single();
+    return data?.legal_name || 'Asceoft Invoicing';
+}
+
+function escapeHtml(value) {
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
 async function getUserCompanyId(userId) {

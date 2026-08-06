@@ -344,6 +344,13 @@ export default function InvoicesPage() {
   const [voidReason, setVoidReason] = useState("");
   const [voidActionLoading, setVoidActionLoading] = useState(false);
 
+  // Payment Verification Modal States
+  const [verifyModalOpen, setVerifyModalOpen] = useState(false);
+  const [verifyInvoice, setVerifyInvoice] = useState(null);
+  const [verifyTargetStatus, setVerifyTargetStatus] = useState("");
+  const [verifyMessage, setVerifyMessage] = useState("");
+  const [verifyLoading, setVerifyLoading] = useState(false);
+
   // Details Modal States
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
@@ -352,13 +359,13 @@ export default function InvoicesPage() {
   const [paymentStatusLoading, setPaymentStatusLoading] = useState(false);
   const refreshMessageTimer = useRef(null);
 
-  async function handleUpdatePaymentStatus(invoiceId, targetPaymentStatus) {
-    if (!invoiceId || paymentStatusLoading) return;
+  async function handleUpdatePaymentStatus(invoiceId, targetPaymentStatus, message) {
+    if (!invoiceId || paymentStatusLoading) return false;
     try {
       setPaymentStatusLoading(true);
       setError("");
       const token = await getToken();
-      const updatedInvoice = await updateInvoicePaymentStatus(token, invoiceId, targetPaymentStatus);
+      const updatedInvoice = await updateInvoicePaymentStatus(token, invoiceId, targetPaymentStatus, message);
 
       setInvoices((prev) =>
         prev.map((inv) => (inv.invoice_id === invoiceId ? updatedInvoice : inv))
@@ -366,9 +373,18 @@ export default function InvoicesPage() {
       if (selectedInvoice && selectedInvoice.invoice_id === invoiceId) {
         setSelectedInvoice(updatedInvoice);
       }
+      setMessage(
+        targetPaymentStatus === "approved"
+          ? "Payment approved — email sent to client"
+          : targetPaymentStatus === "rejected"
+            ? "Payment rejected — email sent to client"
+            : "Payment status updated"
+      );
+      return true;
     } catch (err) {
       console.error("Failed to update payment status:", err);
       setError(err.message || "Failed to update payment status");
+      return false;
     } finally {
       setPaymentStatusLoading(false);
     }
@@ -1078,6 +1094,34 @@ export default function InvoicesPage() {
     }
   }
 
+  function openVerifyModal(invoice, targetStatus) {
+    setVerifyInvoice(invoice);
+    setVerifyTargetStatus(targetStatus);
+    setVerifyMessage("");
+    setVerifyModalOpen(true);
+    setError("");
+  }
+
+  function closeVerifyModal() {
+    setVerifyModalOpen(false);
+    setVerifyInvoice(null);
+    setVerifyTargetStatus("");
+    setVerifyMessage("");
+    setVerifyLoading(false);
+  }
+
+  async function handleVerifyConfirm() {
+    if (!verifyInvoice || verifyLoading) return;
+    if (verifyTargetStatus === "rejected" && !String(verifyMessage || "").trim()) {
+      setError("Add a rejection message before sending");
+      return;
+    }
+    setVerifyLoading(true);
+    const success = await handleUpdatePaymentStatus(verifyInvoice.invoice_id, verifyTargetStatus, verifyMessage);
+    setVerifyLoading(false);
+    if (success) closeVerifyModal();
+  }
+
   const topbarActions = (
     <div className="topbar-hint">Invoice records</div>
   );
@@ -1544,7 +1588,13 @@ export default function InvoicesPage() {
                               key={pStatus}
                               type="button"
                               className={`status-choice${(selectedInvoice.payment_status || "awaiting") === pStatus ? " active" : ""}`}
-                              onClick={() => handleUpdatePaymentStatus(selectedInvoice.invoice_id, pStatus)}
+                              onClick={() => {
+                                if (pStatus === "approved" || pStatus === "rejected") {
+                                  openVerifyModal(selectedInvoice, pStatus);
+                                } else {
+                                  handleUpdatePaymentStatus(selectedInvoice.invoice_id, pStatus);
+                                }
+                              }}
                               disabled={paymentStatusLoading}
                             >
                               {formatPaymentStatus(pStatus)}
@@ -1876,6 +1926,85 @@ export default function InvoicesPage() {
                 disabled={!voidMenuInvoice || !canVoidInvoice(voidMenuInvoice) || voidActionLoading || !String(voidReason || "").trim()}
               >
                 {voidActionLoading ? "Voiding..." : "Void Invoice"}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Payment Verification Modal Overlay */}
+      <div
+        className={`modal-overlay${verifyModalOpen && verifyInvoice ? " open" : ""}`}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) closeVerifyModal();
+        }}
+      >
+        <div className="modal invoice-form-create-modal">
+          <div className="modal-header">
+            <h2>
+              {verifyTargetStatus === "approved" ? "Approve Payment" : "Reject Payment"}
+              {verifyInvoice ? ` — ${formatInvoiceId(verifyInvoice.invoice_id)}` : ""}
+            </h2>
+            <button type="button" className="panel-close" onClick={closeVerifyModal}>
+              <i className="ti ti-x" style={{ fontSize: 15 }} />
+            </button>
+          </div>
+          <div className="modal-body">
+            {verifyInvoice && (
+              <>
+                <div className="section-divider">Invoice Summary</div>
+                <div style={{ display: "grid", gap: "8px", marginBottom: "18px" }}>
+                  <div style={{ fontSize: "14px", fontWeight: 600 }}>{verifyInvoice.client_name}</div>
+                  <div style={{ color: "var(--color-text-secondary)", fontSize: "13px" }}>{verifyInvoice.client_email}</div>
+                  <div style={{ color: "var(--color-text-secondary)", fontSize: "13px" }}>
+                    Payment Status: {formatPaymentStatus(verifyInvoice.payment_status)}
+                  </div>
+                  <div style={{ color: "var(--color-text-secondary)", fontSize: "13px" }}>
+                    Total: {formatCurrency(verifyInvoice.total_amount)}
+                  </div>
+                </div>
+
+                {verifyTargetStatus === "approved" ? (
+                  <div className="plan-hint">
+                    An email confirming the payment will be sent to the client.
+                  </div>
+                ) : (
+                  <div className="form-group">
+                    <label htmlFor="verify_reject_message">Rejection message</label>
+                    <textarea
+                      id="verify_reject_message"
+                      value={verifyMessage}
+                      onChange={(e) => setVerifyMessage(e.target.value)}
+                      placeholder="Explain why the payment was rejected"
+                      rows={4}
+                    />
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+          <div className="modal-footer modal-footer-split">
+            <div className="invoice-total-row">
+              <span>Verification Action</span>
+              <strong>
+                {verifyTargetStatus === "approved"
+                  ? "Client will be notified by email"
+                  : "Client will receive the message by email"}
+              </strong>
+            </div>
+            <div className="modal-footer-actions">
+              <button type="button" className="btn btn-ghost" onClick={closeVerifyModal}>Cancel</button>
+              <button
+                type="button"
+                className={`btn ${verifyTargetStatus === "rejected" ? "btn-danger" : "btn-primary"}`}
+                onClick={handleVerifyConfirm}
+                disabled={!verifyInvoice || verifyLoading || (verifyTargetStatus === "rejected" && !String(verifyMessage || "").trim())}
+              >
+                {verifyLoading
+                  ? "Sending..."
+                  : verifyTargetStatus === "approved"
+                    ? "Approve & Send"
+                    : "Reject & Send"}
               </button>
             </div>
           </div>
