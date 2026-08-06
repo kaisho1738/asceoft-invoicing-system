@@ -50,10 +50,11 @@ const SERVICE_FREQUENCIES = [
 
 const INVOICES_PER_PAGE = 7;
 const STATUS_SORT_ORDER = {
-  paid: 0,
-  overdue: 1,
+  overdue: 0,
+  "not sent": 1,
   unpaid: 2,
-  voided: 3,
+  paid: 3,
+  voided: 4,
 };
 
 function formatReminderLabel(reminderType) {
@@ -223,6 +224,7 @@ function statusBadgeClass(status) {
   if (status === "paid") return "badge-paid";
   if (status === "overdue") return "badge-overdue";
   if (status === "unpaid") return "badge-unpaid";
+  if (status === "not sent") return "badge-not-sent";
   if (status === "voided") return "badge-ind";
   if (status === "written off") return "badge-written-off";
   return "badge-ind";
@@ -232,9 +234,10 @@ function formatInvoiceStatus(status) {
   if (status === "paid") return "Paid";
   if (status === "overdue") return "Overdue";
   if (status === "unpaid") return "Unpaid";
+  if (status === "not sent") return "Not Sent";
   if (status === "voided") return "Voided";
   if (status === "written off") return "Written Off";
-  return status || "Unpaid";
+  return status || "Not Sent";
 }
 
 function getStatusSortRank(status) {
@@ -295,15 +298,15 @@ function isSameCalendarDay(dateValue, dayDate) {
 }
 
 function getInvoiceStatus(invoice) {
-  return invoice?.invoice_status || invoice?.status || "unpaid";
+  return invoice?.invoice_status || invoice?.status || "not sent";
 }
 
 function canEditInvoice(invoice) {
-  return getInvoiceStatus(invoice) === "unpaid";
+  return getInvoiceStatus(invoice) === "not sent";
 }
 
 function canVoidInvoice(invoice) {
-  return getInvoiceStatus(invoice) === "unpaid";
+  return ["unpaid", "not sent"].includes(getInvoiceStatus(invoice));
 }
 
 export default function InvoicesPage() {
@@ -345,7 +348,7 @@ export default function InvoicesPage() {
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [editingInvoiceId, setEditingInvoiceId] = useState(null);
-  const [invoiceStatus, setInvoiceStatus] = useState("unpaid");
+  const [invoiceStatus, setInvoiceStatus] = useState("not sent");
   const [paymentStatusLoading, setPaymentStatusLoading] = useState(false);
   const refreshMessageTimer = useRef(null);
 
@@ -588,7 +591,7 @@ export default function InvoicesPage() {
     setInvoiceDate(todayISO());
     setDueDate(addDaysISO(30));
     setLineItems([createLineItem()]);
-    setInvoiceStatus("unpaid");
+    setInvoiceStatus("not sent");
     setEditingInvoiceId(null);
     setSendReminderImmediately(false);
     setVoidReason("");
@@ -683,6 +686,7 @@ export default function InvoicesPage() {
 
   function getEffectiveInvoiceStatus(baseStatus) {
     if (baseStatus === "paid") return "paid";
+    if (baseStatus === "not sent") return "not sent";
     return dueDate && dueDate < todayISO() ? "overdue" : baseStatus;
   }
 
@@ -812,7 +816,7 @@ export default function InvoicesPage() {
         invoice_date: invoiceDate,
         due_date: dueDate,
         total_amount: total,
-        invoice_status: editingInvoiceId ? invoiceStatus : getEffectiveInvoiceStatus("unpaid"),
+        invoice_status: editingInvoiceId ? invoiceStatus : getEffectiveInvoiceStatus("not sent"),
         items: validItems,
         send_reminder_immediately: !editingInvoiceId && sendReminderImmediately,
       };
@@ -1010,7 +1014,7 @@ export default function InvoicesPage() {
 
   function handleEditClick() {
     if (!canEditInvoice(selectedInvoice)) {
-      setError("Only unpaid invoices can be edited");
+      setError("Only not sent invoices can be edited");
       return;
     }
     openEditModal(selectedInvoice);
@@ -2174,6 +2178,7 @@ export default function InvoicesPage() {
                         value={invoiceStatus}
                         onChange={(e) => setInvoiceStatus(e.target.value)}
                       >
+                        <option value="not sent">Not Sent</option>
                         <option value="unpaid">Unpaid</option>
                         <option value="paid">Paid</option>
                       </select>

@@ -1,6 +1,6 @@
 -- CSSWENG INVOICING DATABASE
 -- ENUMS
-CREATE TYPE InvoiceStatus AS ENUM ('not sent', 'paid', 'overdue', 'voided', 'written off');
+CREATE TYPE InvoiceStatus AS ENUM ('not sent', 'unpaid', 'paid', 'overdue', 'voided', 'written off');
 CREATE TYPE ItemType AS ENUM ('product', 'service');
 CREATE TYPE ReminderStatus AS ENUM ('sent', 'failed', 'pending');
 CREATE TYPE PaymentMethod AS ENUM ('cash', 'gcash', 'bank_transfer', 'card');
@@ -84,7 +84,7 @@ CREATE TABLE invoices (
   invoice_date DATE,
   due_date DATE,
   total_amount DECIMAL,
-  invoice_status InvoiceStatus,
+  invoice_status InvoiceStatus DEFAULT 'not sent',
   payment_status PaymentStatus DEFAULT 'awaiting',
   void_reason TEXT,
   voided_at TIMESTAMP,

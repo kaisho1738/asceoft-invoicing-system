@@ -1114,6 +1114,11 @@ tbody td {
   color: #af0f1dd3;
 }
 
+.badge-not-sent {
+  background: #eef2f6;
+  color: #55606b;
+}
+
 .badge-rejected {
   background: #fae4e2;
   color: #9d241a;

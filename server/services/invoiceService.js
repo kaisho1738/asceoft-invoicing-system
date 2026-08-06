@@ -65,6 +65,10 @@ function getDisplayInvoiceStatus(invoice, hasReminders) {
         return 'paid';
     }
 
+    if (storedStatus === 'not sent') {
+        return 'not sent';
+    }
+
     if (!hasReminders) {
         return 'unpaid';
     }
@@ -73,7 +77,7 @@ function getDisplayInvoiceStatus(invoice, hasReminders) {
         return 'overdue';
     }
 
-    return storedStatus || 'unpaid';
+    return storedStatus || 'not sent';
 }
 
 function normalizeInvoiceItems(items = []) {
@@ -105,11 +109,11 @@ function normalizeInvoiceItems(items = []) {
         });
 }
 
-const VALID_INVOICE_STATUSES = new Set(['unpaid', 'paid', 'overdue', 'voided', 'written off']);
+const VALID_INVOICE_STATUSES = new Set(['not sent','unpaid', 'paid', 'overdue', 'voided', 'written off']);
 
 function normalizeInvoiceStatus(status) {
     if (!status || !String(status).trim()) {
-        throw Object.assign(new Error('Invoice status is required'), { statusCode: 400 });
+        return 'not sent';
     }
     const normalized = String(status).trim().toLowerCase();
     if (!VALID_INVOICE_STATUSES.has(normalized)) {
@@ -218,8 +222,9 @@ export async function updateInvoice(userId, invoiceId, body) {
     }
 
     const hasReminders = (await reminderRepo.findByInvoiceId(invoiceId)).length > 0;
-    if (getDisplayInvoiceStatus(existingInvoice, hasReminders) !== 'unpaid') {
-        throw Object.assign(new Error('Only unpaid invoices can be edited'), { statusCode: 409 });
+    const displayStatus = getDisplayInvoiceStatus(existingInvoice, hasReminders);
+    if (displayStatus !== 'not sent') {
+        throw Object.assign(new Error('Only not sent invoices can be edited'), { statusCode: 409 });
     }
 
     const internalUserId = await getUserInternalId(userId);
@@ -237,8 +242,9 @@ export async function deleteInvoice(userId, invoiceId) {
     }
 
     const hasReminders = (await reminderRepo.findByInvoiceId(invoiceId)).length > 0;
-    if (getDisplayInvoiceStatus(existingInvoice, hasReminders) !== 'unpaid') {
-        throw Object.assign(new Error('Only unpaid invoices can be deleted'), { statusCode: 409 });
+    const displayStatus = getDisplayInvoiceStatus(existingInvoice, hasReminders);
+    if (displayStatus !== 'unpaid' && displayStatus !== 'not sent') {
+        throw Object.assign(new Error('Only unpaid or not sent invoices can be deleted'), { statusCode: 409 });
     }
 
     await invoiceRepo.remove(invoiceId);
@@ -288,7 +294,7 @@ export async function voidInvoice(userId, invoiceId, body = {}) {
         invoice_date: existingInvoice.invoice_date,
         due_date: existingInvoice.due_date,
         total_amount: existingInvoice.total_amount,
-        invoice_status: 'unpaid',
+        invoice_status: 'not sent',
         created_by: internalUserId,
         updated_by: internalUserId,
         items: invoiceItems,
@@ -370,7 +376,7 @@ export async function sendInvoice(userId, invoiceId, body = {}) {
         invoice_date: existingInvoice.invoice_date,
         due_date: existingInvoice.due_date,
         total_amount: existingInvoice.total_amount,
-        invoice_status: existingInvoice.invoice_status,
+        invoice_status: existingInvoice.invoice_status === 'not sent' ? 'unpaid' : existingInvoice.invoice_status,
         void_reason: existingInvoice.void_reason,
         voided_at: existingInvoice.voided_at,
         created_by: existingInvoice.created_by,
