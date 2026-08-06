@@ -52,7 +52,7 @@ export function getNormalizedInvoice(inv) {
 
   const subtotal = mappedItems.length > 0
     ? mappedItems.reduce((acc, item) => acc + item.total, 0)
-    : Number(inv.total_amount || 0);
+    : Number(inv.total_amount);
 
   const grandTotal = Number(inv.total_amount || subtotal);
   const vat = inv.vat !== undefined ? Number(inv.vat) : 0;
@@ -62,7 +62,7 @@ export function getNormalizedInvoice(inv) {
   const contact = client.contactpersons?.[0] || {};
   const company = inv.company || {};
 
-  const status = inv.invoice_status || inv.status;
+  const status = inv.invoice_status;
   if (!status) {
     throw new Error("Invoice status not found");
   }
@@ -85,22 +85,22 @@ export function getNormalizedInvoice(inv) {
     footer: "Thank you for your business. Please remit by due date.",
     status,
     company: {
-      name: company.legal_name || company.name || "",
-      tin: company.tin || "",
-      logo: company.company_logo || company.logo || "",
-      address: company.address || company.billing_address || "",
-      email: company.email || "",
-      phone: company.phone || "",
+      name: company.legal_name,
+      tin: company.tin,
+      logo: company.company_logo,
+      address: company.address || company.billing_address,
+      email: company.email,
+      phone: company.phone,
     },
     client: {
       name: inv.client_name
         || (client.client_type === "corporate"
           ? client.display_name
-          : `${contact.first_name || ""} ${contact.last_name || ""}`.trim()),
-      email: billing.email || contact.email || inv.client_email || "",
-      address: billing.billing_address || "",
-      tin: billing.tin || "",
-      phone: billing.phone || contact.phone || "",
+          : `${contact.first_name} ${contact.last_name}`.trim()),
+      email: contact.email,
+      address: billing.billing_address,
+      tin: billing.tin,
+      phone: contact.phone,
     },
     items: mappedItems,
     subtotal,
@@ -344,7 +344,7 @@ export function MinimalPaper({ invoice, footerNote }) {
                 <br />
                 <span style={{ fontSize: 11, color: "#999" }}>{item.detail}</span>
               </td>
-              <td className="right">{item.qty}</td>
+              <td className="right">{item.qty || "-"}</td>
               <td className="right">{fmt(item.unitPrice)}</td>
               <td className="right">{fmt(item.total)}</td>
             </tr>
@@ -621,7 +621,7 @@ export function FormalPaper({ invoice, footerNote = "" }) {
       {/* ─── FOOTER ─── */}
       <div className="ib-inv-formal-footer">
         <div className="ib-formal-footer-text">
-          {footerNote}
+          {footerNote || "Thank you for your business"}
         </div>
       </div>
     </div>
