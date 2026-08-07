@@ -13,11 +13,17 @@ import {
   deleteClientDocument,
   updateClientDocumentStatus,
   fetchCompanyBranding,
+  voidInvoice,
   writeOffClientInvoices,
   unarchiveClient,
 } from "../api";
 import { TEMPLATES, TemplateCard } from "../components/templates/InvoiceTemplates";
 import AppShell from "../components/AppShell";
+import {
+  CLIENT_IMPORT_COLUMNS,
+  CLIENT_IMPORT_SAMPLE,
+  parseClientInvoiceCsv,
+} from "../utils/clientCsvImport";
 import {
   addDaysISO,
   formatClientId,
@@ -102,6 +108,123 @@ function getDocumentStatusBadgeClass(status) {
 
 function normalizeText(value) {
   return String(value || "").trim().toLowerCase();
+}
+
+function normalizeCompareText(value) {
+  return normalizeText(value).replace(/\s+/g, " ");
+}
+
+function getPrimaryImportedContact(clientPayload) {
+  return clientPayload.contact_persons?.find((contact) => contact.is_primary) || clientPayload.contact_persons?.[0] || {};
+}
+
+function buildClientComparisonSignature(clientPayload) {
+  const primaryContact = getPrimaryImportedContact(clientPayload);
+  return [
+    normalizeCompareText(clientPayload.client_type),
+    normalizeCompareText(clientPayload.display_name),
+    normalizeCompareText(clientPayload.billing_info?.tin),
+    normalizeCompareText(clientPayload.billing_info?.billing_address),
+    normalizeCompareText(clientPayload.billing_info?.email),
+    normalizeCompareText(primaryContact.email),
+    normalizeCompareText(primaryContact.phone_number),
+  ].filter(Boolean).join("|");
+}
+
+function buildExistingClientComparisonSignature(client) {
+  const primaryContact = client.contact_persons?.find((contact) => contact.is_primary) || client.contact_persons?.[0] || {};
+  return [
+    normalizeCompareText(client.client_type),
+    normalizeCompareText(client.display_name || client.company_name || `${client.first_name || ""} ${client.last_name || ""}`.trim()),
+    normalizeCompareText(client.tin),
+    normalizeCompareText(client.address),
+    normalizeCompareText(client.email),
+    normalizeCompareText(primaryContact.email),
+    normalizeCompareText(primaryContact.phone_number),
+  ].filter(Boolean).join("|");
+}
+
+function buildInvoiceComparisonSignature(invoicePayload) {
+  const itemSignature = (invoicePayload.items || [])
+    .map((item) => [
+      normalizeCompareText(item.item_type),
+      normalizeCompareText(item.description),
+      String(item.quantity ?? ""),
+      String(item.unit_price ?? ""),
+      normalizeCompareText(item.frequency),
+      String(item.rate ?? ""),
+      String(item.total_number ?? ""),
+      String(item.subtotal ?? ""),
+    ].join("~"))
+    .join("|");
+
+  return [
+    normalizeCompareText(invoicePayload.invoice_date),
+    normalizeCompareText(invoicePayload.due_date),
+    normalizeCompareText(invoicePayload.invoice_status),
+    normalizeCompareText(invoicePayload.payment_status),
+    String(Number(invoicePayload.total_amount || 0).toFixed(2)),
+    itemSignature,
+  ].join("||");
+}
+
+function buildExistingInvoiceComparisonSignature(invoice) {
+  const itemSource = invoice.items || invoice.invoiceitems || [];
+  const itemSignature = itemSource
+    .map((item) => [
+      normalizeCompareText(item.item_type),
+      normalizeCompareText(item.description),
+      String(item.quantity ?? ""),
+      String(item.unit_price ?? ""),
+      normalizeCompareText(item.frequency),
+      String(item.rate ?? ""),
+      String(item.total_number ?? ""),
+      String(item.subtotal ?? ""),
+    ].join("~"))
+    .join("|");
+
+  return [
+    normalizeCompareText(invoice.invoice_date),
+    normalizeCompareText(invoice.due_date),
+    normalizeCompareText(invoice.status || invoice.invoice_status),
+    normalizeCompareText(invoice.payment_status),
+    String(Number(invoice.total_amount || 0).toFixed(2)),
+    itemSignature,
+  ].join("||");
+}
+
+function resetCsvImportState(setCsvDragActive, setCsvImporting, setCsvImportFileName, setCsvFormatInfoOpen) {
+  setCsvDragActive(false);
+  setCsvImporting(false);
+  setCsvImportFileName("");
+  setCsvFormatInfoOpen(false);
+}
+
+function buildClientCompareDetails(clientPayload, existingClient) {
+  const primaryContact = getPrimaryImportedContact(clientPayload);
+  const existingPrimary = existingClient?.contact_persons?.find((contact) => contact.is_primary) || existingClient?.contact_persons?.[0] || {};
+
+  return [
+    { label: "Name", imported: clientPayload.display_name || "—", existing: existingClient?.display_name || "—" },
+    { label: "Client Type", imported: clientPayload.client_type || "—", existing: existingClient?.client_type || "—" },
+    { label: "TIN", imported: clientPayload.billing_info?.tin || "—", existing: existingClient?.tin || "—" },
+    { label: "Billing Address", imported: clientPayload.billing_info?.billing_address || "—", existing: existingClient?.address || "—" },
+    { label: "Billing Email", imported: clientPayload.billing_info?.email || "—", existing: existingClient?.email || "—" },
+    { label: "Primary Contact", imported: `${primaryContact.first_name || ""} ${primaryContact.last_name || ""}`.trim() || "—", existing: `${existingPrimary.first_name || ""} ${existingPrimary.last_name || ""}`.trim() || "—" },
+    { label: "Contact Email", imported: primaryContact.email || "—", existing: existingPrimary.email || "—" },
+  ];
+}
+
+function buildInvoiceCompareDetails(invoicePayload, existingInvoice) {
+  const existingItems = existingInvoice?.items || existingInvoice?.invoiceitems || [];
+  return [
+    { label: "Invoice Date", imported: invoicePayload.invoice_date || "—", existing: existingInvoice?.invoice_date || "—" },
+    { label: "Due Date", imported: invoicePayload.due_date || "—", existing: existingInvoice?.due_date || "—" },
+    { label: "Status", imported: invoicePayload.invoice_status || "—", existing: existingInvoice?.status || existingInvoice?.invoice_status || "—" },
+    { label: "Payment Status", imported: invoicePayload.payment_status || "—", existing: existingInvoice?.payment_status || "—" },
+    { label: "Total Amount", imported: formatCurrency(invoicePayload.total_amount || 0), existing: formatCurrency(existingInvoice?.total_amount || 0) },
+    { label: "Line Items", imported: String((invoicePayload.items || []).length), existing: String(existingItems.length) },
+  ];
 }
 
 const CUSTOMER_TABS = [
@@ -222,6 +345,14 @@ export default function ClientsPage() {
   const [writingOff, setWritingOff] = useState(false);
   const [sendingReminder, setSendingReminder] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [csvImporting, setCsvImporting] = useState(false);
+  const [csvDragActive, setCsvDragActive] = useState(false);
+  const [csvImportFileName, setCsvImportFileName] = useState("");
+  const [csvFormatInfoOpen, setCsvFormatInfoOpen] = useState(false);
+  const [csvImportReviewOpen, setCsvImportReviewOpen] = useState(false);
+  const [csvImportPlan, setCsvImportPlan] = useState(null);
+  const [csvDuplicateNotice, setCsvDuplicateNotice] = useState("");
+  const csvFileInputRef = useRef(null);
 
   function openFilterModal() {
     setDraftSortBy(sortBy);
@@ -264,6 +395,7 @@ export default function ClientsPage() {
       setClientForm(emptyClientForm());
       setSearchQuery("");
       setInvoiceTotals({});
+      resetCsvImportState(setCsvDragActive, setCsvImporting, setCsvImportFileName, setCsvFormatInfoOpen);
       return;
     }
     loadClients();
@@ -464,6 +596,13 @@ export default function ClientsPage() {
     setDocUploadOpen(false);
     setDocFile(null);
     setDocType("");
+    resetCsvImportState(setCsvDragActive, setCsvImporting, setCsvImportFileName, setCsvFormatInfoOpen);
+    setCsvImportReviewOpen(false);
+    setCsvImportPlan(null);
+    setCsvDuplicateNotice("");
+    if (csvFileInputRef.current) {
+      csvFileInputRef.current.value = "";
+    }
   }
 
   async function openDeleteConfirm(client) {
@@ -938,6 +1077,335 @@ export default function ClientsPage() {
     setDocType("");
   }
 
+  function openCsvPicker() {
+    if (csvImporting) return;
+    csvFileInputRef.current?.click();
+  }
+
+  function findExistingClientMatch(clientPayload) {
+    let bestMatch = null;
+    let bestScore = 0;
+    const importedName = normalizeCompareText(clientPayload.display_name);
+    const importedType = normalizeCompareText(clientPayload.client_type);
+    const importedTin = normalizeCompareText(clientPayload.billing_info?.tin);
+    const importedEmail = normalizeCompareText(clientPayload.billing_info?.email);
+    const importedContact = getPrimaryImportedContact(clientPayload);
+    const importedContactEmail = normalizeCompareText(importedContact.email);
+    const importedContactPhone = normalizeCompareText(importedContact.phone_number);
+
+    clients.forEach((client) => {
+      const existingName = normalizeCompareText(client.display_name || client.company_name || getDisplayName(client));
+      const existingType = normalizeCompareText(client.client_type);
+      const existingTin = normalizeCompareText(client.tin);
+      const existingEmail = normalizeCompareText(client.email);
+      const existingPrimary = client.contact_persons?.find((contact) => contact.is_primary) || client.contact_persons?.[0] || {};
+      const existingContactEmail = normalizeCompareText(existingPrimary.email);
+      const existingContactPhone = normalizeCompareText(existingPrimary.phone_number);
+
+      let score = 0;
+      if (importedType && importedType === existingType) score += 1;
+      if (importedName && importedName === existingName) score += 3;
+      if (importedTin && importedTin === existingTin) score += 3;
+      if (importedEmail && importedEmail === existingEmail) score += 2;
+      if (importedContactEmail && importedContactEmail === existingContactEmail) score += 2;
+      if (importedContactPhone && importedContactPhone === existingContactPhone) score += 1;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestMatch = client;
+      }
+    });
+
+    return bestScore >= 4 ? bestMatch : null;
+  }
+
+  function findExistingInvoiceMatch(invoicePayload, existingClientId) {
+    if (!existingClientId) return null;
+
+    const targetSignature = buildInvoiceComparisonSignature(invoicePayload);
+    let bestMatch = null;
+    let bestScore = 0;
+
+    organizationInvoices
+      .filter((invoice) => invoice.client_id === existingClientId)
+      .forEach((invoice) => {
+        const existingSignature = buildExistingInvoiceComparisonSignature(invoice);
+        if (existingSignature === targetSignature) {
+          bestMatch = invoice;
+          bestScore = 999;
+          return;
+        }
+
+        let score = 0;
+        if (normalizeCompareText(invoice.invoice_date) === normalizeCompareText(invoicePayload.invoice_date)) score += 2;
+        if (normalizeCompareText(invoice.due_date) === normalizeCompareText(invoicePayload.due_date)) score += 1;
+        if (Number(invoice.total_amount || 0).toFixed(2) === Number(invoicePayload.total_amount || 0).toFixed(2)) score += 2;
+        if (normalizeCompareText(invoice.status || invoice.invoice_status) === normalizeCompareText(invoicePayload.invoice_status)) score += 1;
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestMatch = invoice;
+        }
+      });
+
+    return bestScore >= 4 ? bestMatch : null;
+  }
+
+  async function executeCsvImportPlan(plan) {
+    if (!plan) return;
+
+    setCsvImporting(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Unable to load your Clerk session");
+
+      const clientIdByKey = new Map();
+      const createdClientKeys = new Set();
+
+      for (const clientPlan of plan.clients) {
+        if (clientPlan.action === "ignore_csv") {
+          if (clientPlan.duplicateOfKey && clientIdByKey.has(clientPlan.duplicateOfKey)) {
+            clientIdByKey.set(clientPlan.clientKey, clientIdByKey.get(clientPlan.duplicateOfKey));
+          }
+          continue;
+        }
+
+        if (clientPlan.action === "keep_existing") {
+          clientIdByKey.set(clientPlan.clientKey, clientPlan.existingClient.customer_id);
+          continue;
+        }
+
+        if (clientPlan.action === "replace_existing" && clientPlan.existingClient) {
+          await deleteClient(token, clientPlan.existingClient.customer_id);
+        }
+
+        const createdClient = await createClient(token, clientPlan.payload);
+        clientIdByKey.set(clientPlan.clientKey, createdClient.customer_id);
+        createdClientKeys.add(clientPlan.clientKey);
+      }
+
+      let createdInvoiceCount = 0;
+      for (const invoicePlan of plan.invoices) {
+        const clientPlan = plan.clientLookup.get(invoicePlan.clientKey);
+        if (!clientPlan || clientPlan.action === "ignore_csv") {
+          continue;
+        }
+
+        if (invoicePlan.action === "ignore_csv") {
+          continue;
+        }
+
+        if (invoicePlan.action === "keep_existing") {
+          continue;
+        }
+
+        if (invoicePlan.action === "replace_existing" && invoicePlan.existingInvoice) {
+          await voidInvoice(token, invoicePlan.existingInvoice.invoice_id, {
+            void_reason: "CSV import duplicate replaced existing invoice",
+          });
+        }
+
+        const customerId = clientIdByKey.get(invoicePlan.clientKey);
+        if (!customerId) {
+          throw new Error(`Missing imported client for invoice ${invoicePlan.invoiceKey}`);
+        }
+
+        await createInvoice(token, {
+          ...invoicePlan.payload,
+          customer_id: customerId,
+        });
+        createdInvoiceCount += 1;
+      }
+
+      await loadClients();
+      closeClientModal();
+      setCsvImportPlan(null);
+      setCsvImportReviewOpen(false);
+      setMessage(
+        `Imported ${createdClientKeys.size} clients, ${createdInvoiceCount} invoices, and ${plan.lineItemCount} line items from ${plan.fileName}`
+      );
+    } catch (err) {
+      setError(err.message || "Failed to import CSV file");
+      setMessage("");
+    } finally {
+      setCsvImporting(false);
+    }
+  }
+
+  async function handleCsvImport(file) {
+    if (!file) return;
+    if (!/\.csv$/i.test(file.name) && file.type && !String(file.type).includes("csv") && file.type !== "text/plain") {
+      setError("Select a CSV file");
+      return;
+    }
+
+    setCsvImporting(true);
+    setCsvImportFileName(file.name);
+    setError("");
+    setMessage("");
+
+    try {
+      const parsed = await parseClientInvoiceCsv(file);
+
+      const clientFingerprintMap = new Map();
+      const invoiceFingerprintMap = new Map();
+      const clientPlans = parsed.clients.map((clientEntry) => {
+        const fingerprint = buildClientComparisonSignature(clientEntry.payload);
+        const duplicateOfKey = clientFingerprintMap.get(fingerprint) || "";
+        const existingClient = duplicateOfKey ? null : findExistingClientMatch(clientEntry.payload);
+        const action = duplicateOfKey
+          ? "ignore_csv"
+          : existingClient
+            ? "keep_existing"
+            : "create";
+
+        if (!duplicateOfKey) {
+          clientFingerprintMap.set(fingerprint, clientEntry.clientKey);
+        }
+
+        return {
+          clientKey: clientEntry.clientKey,
+          payload: clientEntry.payload,
+          existingClient,
+          action,
+          duplicateOfKey,
+          fingerprint,
+        };
+      });
+
+      const clientLookup = new Map(clientPlans.map((clientPlan) => [clientPlan.clientKey, clientPlan]));
+      const invoicePlans = parsed.invoices.map((invoiceEntry) => {
+        const clientPlan = clientLookup.get(invoiceEntry.clientKey);
+        const fingerprint = buildInvoiceComparisonSignature(invoiceEntry.payload);
+        const duplicateOfKey = invoiceFingerprintMap.get(fingerprint) || "";
+        const existingInvoice = duplicateOfKey || !clientPlan || clientPlan.action === "ignore_csv"
+          ? null
+          : findExistingInvoiceMatch(invoiceEntry.payload, clientPlan.existingClient?.customer_id);
+        const action = duplicateOfKey
+          ? "ignore_csv"
+          : existingInvoice
+            ? "keep_existing"
+            : "create";
+
+        if (!duplicateOfKey) {
+          invoiceFingerprintMap.set(fingerprint, invoiceEntry.invoiceKey);
+        }
+
+        return {
+          clientKey: invoiceEntry.clientKey,
+          invoiceKey: invoiceEntry.invoiceKey,
+          payload: invoiceEntry.payload,
+          existingInvoice,
+          action,
+          duplicateOfKey,
+          fingerprint,
+        };
+      });
+
+      const duplicateClientCount = clientPlans.filter((plan) => plan.action === "ignore_csv").length;
+      const duplicateInvoiceCount = invoicePlans.filter((plan) => plan.action === "ignore_csv").length;
+      const reviewClients = clientPlans.filter((plan) => plan.action === "keep_existing");
+      const reviewInvoices = invoicePlans.filter((plan) => plan.action === "keep_existing");
+
+      const plan = {
+        fileName: file.name,
+        clients: clientPlans,
+        invoices: invoicePlans,
+        clientLookup,
+        lineItemCount: parsed.lineItemCount,
+      };
+
+      if (duplicateClientCount > 0 || duplicateInvoiceCount > 0) {
+        setCsvDuplicateNotice([
+          duplicateClientCount > 0 ? `${duplicateClientCount} duplicate client${duplicateClientCount === 1 ? "" : "s"} were ignored from the CSV.` : "",
+          duplicateInvoiceCount > 0 ? `${duplicateInvoiceCount} duplicate invoice${duplicateInvoiceCount === 1 ? "" : "s"} were ignored from the CSV.` : "",
+        ].filter(Boolean).join(" "));
+      } else {
+        setCsvDuplicateNotice("");
+      }
+
+      if (reviewClients.length > 0 || reviewInvoices.length > 0) {
+        setCsvImportPlan(plan);
+        setCsvImportReviewOpen(true);
+        return;
+      }
+
+      await executeCsvImportPlan(plan);
+    } catch (err) {
+      setError(err.message || "Failed to import CSV file");
+      setMessage("");
+    } finally {
+      setCsvImporting(false);
+      setCsvDragActive(false);
+      if (csvFileInputRef.current) {
+        csvFileInputRef.current.value = "";
+      }
+    }
+  }
+
+  function handleCsvInputChange(event) {
+    const file = event.target.files?.[0];
+    if (file) {
+      handleCsvImport(file);
+    }
+  }
+
+  function handleCsvDrop(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    setCsvDragActive(false);
+
+    const file = event.dataTransfer.files?.[0];
+    if (file) {
+      handleCsvImport(file);
+    }
+  }
+
+  function handleCsvDragOver(event) {
+    event.preventDefault();
+    if (!csvImporting) {
+      setCsvDragActive(true);
+    }
+  }
+
+  function handleCsvDragLeave(event) {
+    event.preventDefault();
+    setCsvDragActive(false);
+  }
+
+  function updateCsvClientAction(clientKey, action) {
+    setCsvImportPlan((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        clients: prev.clients.map((plan) => plan.clientKey === clientKey ? { ...plan, action } : plan),
+      };
+    });
+  }
+
+  function updateCsvInvoiceAction(invoiceKey, action) {
+    setCsvImportPlan((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        invoices: prev.invoices.map((plan) => plan.invoiceKey === invoiceKey ? { ...plan, action } : plan),
+      };
+    });
+  }
+
+  function closeCsvImportReview() {
+    setCsvImportReviewOpen(false);
+    setCsvImportPlan(null);
+    setCsvDuplicateNotice("");
+  }
+
+  function closeCsvFormatInfo() {
+    setCsvFormatInfoOpen(false);
+  }
+
   function closeModal() {
     closeClientModal();
   }
@@ -1404,6 +1872,58 @@ export default function ClientsPage() {
           </div>
           <form onSubmit={handleSaveClient}>
             <div className="modal-body">
+              <input
+                ref={csvFileInputRef}
+                type="file"
+                accept=".csv,text/csv"
+                onChange={handleCsvInputChange}
+                style={{ display: "none" }}
+              />
+
+              <div className={`csv-import-card${csvDragActive ? " drag-active" : ""}`}>
+                <div className="csv-import-header">
+                  <div>
+                    <div className="section-divider csv-import-divider">Import CSV</div>
+                    <div className="csv-import-copy">
+                      Drop a CSV here or browse to transfer clients and invoices from another system.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => setCsvFormatInfoOpen(true)}
+                    title="CSV format guide"
+                  >
+                    <i className="ti ti-info-circle" />
+                  </button>
+                </div>
+
+                <div
+                  className="csv-dropzone"
+                  onClick={openCsvPicker}
+                  onDragOver={handleCsvDragOver}
+                  onDragEnter={handleCsvDragOver}
+                  onDragLeave={handleCsvDragLeave}
+                  onDrop={handleCsvDrop}
+                >
+                  <i className="ti ti-file-upload" />
+                  <div className="csv-dropzone-title">
+                    {csvImporting ? "Importing CSV..." : "Drop CSV file here"}
+                  </div>
+                  <div className="csv-dropzone-copy">or click to choose a file</div>
+                  {csvImportFileName ? <div className="csv-dropzone-file">Selected: {csvImportFileName}</div> : null}
+                </div>
+
+                <div className="csv-import-actions">
+                  <button type="button" className="btn btn-ghost" onClick={openCsvPicker} disabled={csvImporting}>
+                    <i className="ti ti-folder-open" /> Browse files
+                  </button>
+                  <span className="csv-import-hint">
+                    Rows with the same client_key and invoice_key are merged.
+                  </span>
+                </div>
+              </div>
+
               <div className="section-divider">Client Type</div>
               <div className="client-type-selector">
                 <button
@@ -1688,6 +2208,205 @@ export default function ClientsPage() {
               </button>
             </div>
           </form>
+        </div>
+      </div>
+
+      <div className={`modal-overlay${csvFormatInfoOpen ? " open" : ""}`} onClick={(event) => {
+        if (event.target === event.currentTarget) closeCsvFormatInfo();
+      }}>
+        <div className="modal csv-format-modal" onClick={(event) => event.stopPropagation()}>
+          <div className="modal-header">
+            <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <i className="ti ti-file-description" style={{ fontSize: 18, color: "var(--color-primary)" }} />
+              CSV Format Guide
+            </h2>
+            <button type="button" className="panel-close" onClick={closeCsvFormatInfo}>
+              <i className="ti ti-x" style={{ fontSize: 15 }} />
+            </button>
+          </div>
+          <div className="modal-body csv-format-body">
+            <p className="csv-format-intro">
+              Use one row per invoice line item. Repeat the same <strong>client_key</strong> for every row that belongs to the same client, and repeat the same <strong>invoice_key</strong> for every row that belongs to the same invoice. Rows are read line-by-line (client_key, client_type, company_name, ...).
+            </p>
+
+            <div className="csv-format-grid">
+              {CLIENT_IMPORT_COLUMNS.map((column) => (
+                <div key={column.name} className="csv-format-field">
+                  <div className="csv-format-field-head">
+                    <span>{column.name}</span>
+                    {column.required ? <span className="csv-required-pill">Required</span> : <span className="csv-optional-pill">Optional</span>}
+                  </div>
+                  <div className="csv-format-field-copy">{column.description}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="csv-format-sample-wrap">
+              <div className="csv-format-sample-title">Sample CSV</div>
+              <pre className="csv-format-sample">{CLIENT_IMPORT_SAMPLE}</pre>
+            </div>
+          </div>
+          <div className="modal-footer">
+            <button type="button" className="btn btn-primary" onClick={closeCsvFormatInfo}>
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className={`modal-overlay${csvImportReviewOpen ? " open" : ""}`} onClick={(event) => {
+        if (event.target === event.currentTarget) closeCsvImportReview();
+      }}>
+        <div className="modal csv-review-modal" onClick={(event) => event.stopPropagation()}>
+          <div className="modal-header">
+            <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <i className="ti ti-shield-alert" style={{ fontSize: 18, color: "var(--color-primary)" }} />
+              Review Duplicate Matches
+            </h2>
+            <button type="button" className="panel-close" onClick={closeCsvImportReview}>
+              <i className="ti ti-x" style={{ fontSize: 15 }} />
+            </button>
+          </div>
+
+          <div className="modal-body csv-review-body">
+            {csvDuplicateNotice ? (
+              <div className="csv-review-banner">
+                <i className="ti ti-info-circle" />
+                <span>{csvDuplicateNotice}</span>
+              </div>
+            ) : null}
+
+            <div className="csv-review-summary">
+              <div className="csv-review-summary-card">
+                <div className="csv-review-summary-label">Clients to review</div>
+                <div className="csv-review-summary-value">{csvImportPlan?.clients.filter((plan) => plan.existingClient).length || 0}</div>
+              </div>
+              <div className="csv-review-summary-card">
+                <div className="csv-review-summary-label">Invoices to review</div>
+                <div className="csv-review-summary-value">{csvImportPlan?.invoices.filter((plan) => plan.existingInvoice).length || 0}</div>
+              </div>
+            </div>
+
+            {csvImportPlan?.clients.filter((plan) => plan.existingClient).length > 0 ? (
+              <div className="csv-review-section">
+                <div className="csv-review-section-title">Client Conflicts</div>
+                <div className="csv-review-list">
+                  {csvImportPlan.clients
+                    .filter((plan) => plan.existingClient)
+                    .map((plan) => {
+                      const details = buildClientCompareDetails(plan.payload, plan.existingClient);
+                      return (
+                        <div key={plan.clientKey} className="csv-review-card">
+                          <div className="csv-review-card-head">
+                            <div>
+                              <div className="csv-review-card-title">{plan.payload.display_name || plan.clientKey}</div>
+                              <div className="csv-review-card-subtitle">CSV client key: {plan.clientKey}</div>
+                            </div>
+                            <select
+                              className="csv-review-select"
+                              value={plan.action}
+                              onChange={(event) => updateCsvClientAction(plan.clientKey, event.target.value)}
+                            >
+                              <option value="keep_existing">Keep existing</option>
+                              <option value="replace_existing">Archive existing and import CSV</option>
+                            </select>
+                          </div>
+                          <div className="csv-review-comparison-grid">
+                            <div className="csv-review-side">
+                              <div className="csv-review-side-label">Imported CSV</div>
+                              {details.map((item) => (
+                                <div key={`csv-${plan.clientKey}-${item.label}`} className="csv-review-row">
+                                  <span>{item.label}</span>
+                                  <strong>{item.imported}</strong>
+                                </div>
+                              ))}
+                            </div>
+                            <div className="csv-review-side">
+                              <div className="csv-review-side-label">Existing record</div>
+                              {details.map((item) => (
+                                <div key={`existing-${plan.clientKey}-${item.label}`} className="csv-review-row">
+                                  <span>{item.label}</span>
+                                  <strong>{item.existing}</strong>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+            ) : null}
+
+            {csvImportPlan?.invoices.filter((plan) => plan.existingInvoice).length > 0 ? (
+              <div className="csv-review-section">
+                <div className="csv-review-section-title">Invoice Conflicts</div>
+                <div className="csv-review-list">
+                  {csvImportPlan.invoices
+                    .filter((plan) => plan.existingInvoice)
+                    .map((plan) => {
+                      const details = buildInvoiceCompareDetails(plan.payload, plan.existingInvoice);
+                      return (
+                        <div key={plan.invoiceKey} className="csv-review-card">
+                          <div className="csv-review-card-head">
+                            <div>
+                              <div className="csv-review-card-title">Invoice {plan.invoiceKey}</div>
+                              <div className="csv-review-card-subtitle">Client key: {plan.clientKey}</div>
+                            </div>
+                            <select
+                              className="csv-review-select"
+                              value={plan.action}
+                              onChange={(event) => updateCsvInvoiceAction(plan.invoiceKey, event.target.value)}
+                            >
+                              <option value="keep_existing">Keep existing</option>
+                              <option value="replace_existing">Void existing and import CSV</option>
+                            </select>
+                          </div>
+                          <div className="csv-review-comparison-grid">
+                            <div className="csv-review-side">
+                              <div className="csv-review-side-label">Imported CSV</div>
+                              {details.map((item) => (
+                                <div key={`csv-${plan.invoiceKey}-${item.label}`} className="csv-review-row">
+                                  <span>{item.label}</span>
+                                  <strong>{item.imported}</strong>
+                                </div>
+                              ))}
+                            </div>
+                            <div className="csv-review-side">
+                              <div className="csv-review-side-label">Existing record</div>
+                              {details.map((item) => (
+                                <div key={`existing-${plan.invoiceKey}-${item.label}`} className="csv-review-row">
+                                  <span>{item.label}</span>
+                                  <strong>{item.existing}</strong>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+            ) : null}
+
+            {csvImportPlan && csvImportPlan.clients.filter((plan) => plan.existingClient).length === 0 && csvImportPlan.invoices.filter((plan) => plan.existingInvoice).length === 0 ? (
+              <div className="csv-review-empty">No duplicate records were found. You can import now.</div>
+            ) : null}
+          </div>
+
+          <div className="modal-footer modal-footer-split">
+            <button type="button" className="btn btn-ghost" onClick={closeCsvImportReview} disabled={csvImporting}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => executeCsvImportPlan(csvImportPlan)}
+              disabled={!csvImportPlan || csvImporting}
+            >
+              <i className="ti ti-upload" /> {csvImporting ? "Importing..." : "Apply Import"}
+            </button>
+          </div>
         </div>
       </div>
 
