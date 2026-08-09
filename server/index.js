@@ -3,6 +3,7 @@ dotenv.config({ path: '.env.local' });
 import express from 'express';
 import cors from 'cors';
 import { appAuthMiddleware } from './auth.js';
+import webhookRoutes from './routes/webhookRoutes.js';
 import clientRoutes from './routes/clientRoutes.js';
 import invoiceRoutes from './routes/invoiceRoutes.js';
 import companyRoutes from './routes/companyRoutes.js';
@@ -10,6 +11,10 @@ import { startReplyPoller } from './services/replyPollingService.js';
 
 const app = express();
 app.use(cors({ origin: 'http://localhost:5173' }));
+
+// Webhook placed before express & auth to maintain raw body signiture verification (svix) and bypass regular auth
+app.use('/api/webhooks', webhookRoutes);
+
 app.use(express.json({ limit: '10mb' }));
 app.use(appAuthMiddleware);
 
