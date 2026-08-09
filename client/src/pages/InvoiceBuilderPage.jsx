@@ -367,7 +367,7 @@ export default function InvoiceBuilderPage() {
                     </div>
                     <div className="ib-locked-notice">
                       <i className="ti ti-lock" aria-hidden="true" />
-                      <span>Logo configuration is managed in Settings.</span>
+                      <span>Logo configuration is managed in Company Management.</span>
                     </div>
                     <div className="ib-logo-preview-box">
                       <CompanyLogo logo={invoice.company.logo} />
