@@ -4,7 +4,7 @@ CREATE TYPE InvoiceStatus AS ENUM ('not sent', 'unpaid', 'paid', 'overdue', 'voi
 CREATE TYPE ItemType AS ENUM ('product', 'service');
 CREATE TYPE ReminderStatus AS ENUM ('sent', 'failed', 'pending');
 CREATE TYPE PaymentMethod AS ENUM ('cash', 'gcash', 'bank_transfer', 'card');
-CREATE TYPE Role AS ENUM ('admin', 'employee', 'client');
+CREATE TYPE Role AS ENUM ('super admin','admin', 'employee', 'client');
 CREATE TYPE ClientType AS ENUM ('individual', 'corporate');
 CREATE TYPE DocumentStatus AS ENUM ('pending', 'approved', 'rejected');
 CREATE TYPE PaymentStatus AS ENUM ('awaiting', 'pending', 'approved', 'rejected');
@@ -16,6 +16,7 @@ CREATE TABLE company (
   company_id SERIAL PRIMARY KEY,
   legal_name VARCHAR NOT NULL,
   tin VARCHAR NOT NULL,
+  clerk_org_id TEXT UNIQUE,
   company_logo VARCHAR,
   default_template VARCHAR DEFAULT NULL,
   created_at TIMESTAMP DEFAULT now(),
@@ -24,7 +25,7 @@ CREATE TABLE company (
 -- Users (clerk_user_id for auth)
 CREATE TABLE users (
   user_id SERIAL PRIMARY KEY,
-  company_id INT NOT NULL REFERENCES company(company_id) ON DELETE CASCADE,
+  company_id INT REFERENCES company(company_id) ON DELETE SET NULL,
   clerk_user_id TEXT UNIQUE,
   email VARCHAR UNIQUE NOT NULL,
   password VARCHAR NOT NULL,
@@ -33,6 +34,14 @@ CREATE TABLE users (
   user_role Role,
   created_at TIMESTAMP DEFAULT now(),
   updated_at TIMESTAMP DEFAULT now()
+);
+-- User Companies Junction Table (for multi-organization support)
+CREATE TABLE user_companies (
+  user_id INT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+  company_id INT NOT NULL REFERENCES company(company_id) ON DELETE CASCADE,
+  role VARCHAR DEFAULT 'member',
+  created_at TIMESTAMP DEFAULT now(),
+  PRIMARY KEY (user_id, company_id)
 );
 -- Client
 CREATE TABLE client (
