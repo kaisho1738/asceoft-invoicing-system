@@ -470,7 +470,29 @@ async function handleOrganizationMembershipUpdated(data) {
  */
 async function handleOrganizationMembershipDeleted(data) {
     const { clerkUserId, clerkOrgId } = parseMembershipPayload(data, { requireRole: false });
-    const { user, company } = await getDbUserAndCompany(clerkUserId, clerkOrgId, 'deleting membership');
+
+    // Look up user and company directly to handle missing user gracefully
+    const { data: user } = await supabase
+        .from('users')
+        .select('user_id, company_id')
+        .eq('clerk_user_id', clerkUserId)
+        .maybeSingle();
+
+    const { data: company } = await supabase
+        .from('company')
+        .select('company_id')
+        .eq('clerk_org_id', clerkOrgId)
+        .maybeSingle();
+
+    if (!user) {
+        console.log(`[Clerk Webhook] User ${clerkUserId} not found when deleting membership. They may have been deleted already.`);
+        return;
+    }
+
+    if (!company) {
+        console.log(`[Clerk Webhook] Company ${clerkOrgId} not found when deleting membership.`);
+        return;
+    }
 
     const { error } = await supabase
         .from('user_companies')
