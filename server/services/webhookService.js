@@ -36,6 +36,15 @@ export async function handleClerkWebhook(event) {
         case 'organizationMembership.deleted':
             await handleOrganizationMembershipDeleted(data);
             break;
+        case 'organizationInvitation.created':
+            await handleOrganizationInvitationCreated(data);
+            break;
+        case 'organizationInvitation.accepted':
+            await handleOrganizationInvitationAccepted(data);
+            break;
+        case 'organizationInvitation.revoked':
+            await handleOrganizationInvitationRevoked(data);
+            break;
         default:
             console.log(`[Clerk Webhook] Unhandled event type: ${type}`);
     }
@@ -303,7 +312,7 @@ async function handleOrganizationCreated(data) {
             // Update user default company_id if currently null, and set user_role to super admin
             await supabase
                 .from('users')
-                .update({ 
+                .update({
                     company_id: companyRecord.company_id,
                     user_role: 'super admin',
                 })
@@ -491,3 +500,39 @@ async function handleOrganizationMembershipDeleted(data) {
 
     console.log(`[Clerk Webhook] Successfully deleted membership: user ${user.user_id} -> company ${company.company_id}`);
 }
+
+/**
+ * Handle organizationInvitation.created event from Clerk
+ */
+async function handleOrganizationInvitationCreated(data) {
+    const emailAddress = data.email_address;
+    const organizationId = data.organization_id;
+    const role = data.role;
+    const invitationId = data.id;
+
+    console.log(`[Clerk Webhook] Organization invitation created (${invitationId}): ${emailAddress} invited to org ${organizationId} as ${role}`);
+}
+
+/**
+ * Handle organizationInvitation.accepted event from Clerk
+ */
+async function handleOrganizationInvitationAccepted(data) {
+    const emailAddress = data.email_address;
+    const organizationId = data.organization_id;
+    const role = data.role;
+    const invitationId = data.id;
+
+    console.log(`[Clerk Webhook] Organization invitation accepted (${invitationId}): ${emailAddress} accepted invite to org ${organizationId} as ${role}`);
+}
+
+/**
+ * Handle organizationInvitation.revoked event from Clerk
+ */
+async function handleOrganizationInvitationRevoked(data) {
+    const emailAddress = data.email_address;
+    const organizationId = data.organization_id;
+    const invitationId = data.id;
+
+    console.log(`[Clerk Webhook] Organization invitation revoked (${invitationId}): Invite for ${emailAddress} to org ${organizationId} was revoked`);
+}
+
