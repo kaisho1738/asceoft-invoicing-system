@@ -106,3 +106,89 @@ export async function updateDefaultTemplate(clerkUserId, template, orgId) {
 
     return templateValue;
 }
+
+export async function getCompanyProfile(clerkUserId, orgId) {
+    const company_id = await getActiveCompanyId(orgId, clerkUserId);
+
+    const { data, error } = await supabase
+        .from('company')
+        .select('company_id, legal_name, tin, company_logo, default_template, is_profile_complete')
+        .eq('company_id', company_id)
+        .single();
+
+    if (error) {
+        // Fallback handling if is_profile_complete column does not exist yet
+        if (error.code === 'PGRST116' || error.message?.includes('is_profile_complete')) {
+            const { data: fallbackData } = await supabase
+                .from('company')
+                .select('company_id, legal_name, tin, company_logo, default_template')
+                .eq('company_id', company_id)
+                .single();
+
+            const isComplete = Boolean(
+                fallbackData?.legal_name &&
+                fallbackData?.tin &&
+                fallbackData?.tin !== '000-000-000-000'
+            );
+
+            return {
+                company_id: fallbackData?.company_id,
+                legal_name: fallbackData?.legal_name || '',
+                tin: fallbackData?.tin || '',
+                company_logo: fallbackData?.company_logo || null,
+                default_template: fallbackData?.default_template || null,
+                is_profile_complete: isComplete,
+            };
+        }
+        throw error;
+    }
+
+    // A profile is complete if is_profile_complete flag is set or tin is updated from default placeholder
+    const isComplete = Boolean(
+        data.is_profile_complete ||
+        (data.legal_name && data.tin && data.tin !== '000-000-000-000')
+    );
+
+    return {
+        company_id: data.company_id,
+        legal_name: data.legal_name || '',
+        tin: data.tin || '',
+        company_logo: data.company_logo || null,
+        default_template: data.default_template || null,
+        is_profile_complete: isComplete,
+    };
+}
+
+export async function updateCompanyProfile(clerkUserId, profileData, orgId) {
+    const company_id = await getActiveCompanyId(orgId, clerkUserId);
+
+    const { legal_name, tin } = profileData;
+
+    if (!legal_name || !tin) {
+        throw Object.assign(new Error('Legal name and Tax ID (TIN) are required'), { statusCode: 400 });
+    }
+
+    const { data, error } = await supabase
+        .from('company')
+        .update({
+            legal_name,
+            tin,
+            is_profile_complete: true,
+            updated_at: new Date().toISOString(),
+        })
+        .eq('company_id', company_id)
+        .select()
+        .single();
+
+    if (error) throw error;
+
+    return {
+        company_id: data.company_id,
+        legal_name: data.legal_name,
+        tin: data.tin,
+        company_logo: data.company_logo || null,
+        default_template: data.default_template || null,
+        is_profile_complete: data.is_profile_complete,
+    };
+}
+

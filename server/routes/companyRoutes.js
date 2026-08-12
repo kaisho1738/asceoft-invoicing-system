@@ -75,4 +75,36 @@ router.put('/default-template', requireAuth(), async (req, res) => {
     }
 });
 
+// GET /api/company/profile
+router.get('/profile', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const profile = await companyService.getCompanyProfile(userId, orgId);
+        res.json(profile);
+    } catch (err) {
+        console.error('GET /api/company/profile error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
+// PUT /api/company/profile
+router.put('/profile', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const profile = await companyService.updateCompanyProfile(userId, req.body, orgId);
+        res.json(profile);
+    } catch (err) {
+        console.error('PUT /api/company/profile error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
 export default router;

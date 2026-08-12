@@ -1,7 +1,9 @@
-import { useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { OrganizationSwitcher, UserButton } from "../auth";
-import logo from '../assets/logo-full.svg'
+import { OrganizationSwitcher, UserButton, useAuth } from "../auth";
+import { fetchCompanyProfile, updateCompanyProfile } from "../api";
+import CompleteProfileModal from "./CompleteProfileModal";
+import logo from '../assets/logo-full.svg';
 
 export default function AppShell({
   breadcrumb,
@@ -14,6 +16,40 @@ export default function AppShell({
   setError,
   setMessage,
 }) {
+  const { getToken, orgId } = useAuth();
+  const [profile, setProfile] = useState(null);
+  const [showModal, setShowModal] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function checkProfile() {
+      if (!orgId) return;
+      try {
+        const token = await getToken();
+        const data = await fetchCompanyProfile(token, orgId);
+        if (isMounted && data) {
+          setProfile(data);
+          if (!data.is_profile_complete) {
+            setShowModal(true);
+          } else {
+            setShowModal(false);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to check company profile:", err);
+      }
+    }
+    checkProfile();
+    return () => { isMounted = false; };
+  }, [getToken, orgId]);
+
+  const handleProfileSubmit = async (profileData) => {
+    const token = await getToken();
+    const updated = await updateCompanyProfile(token, orgId, profileData);
+    setProfile(updated);
+    setShowModal(false);
+  };
+
   useEffect(() => {
     if (error || message) {
       const timer = setTimeout(() => {
@@ -110,6 +146,12 @@ export default function AppShell({
           {error || message}
         </footer>
       )}
+
+      <CompleteProfileModal
+        isOpen={showModal}
+        initialData={profile}
+        onSubmit={handleProfileSubmit}
+      />
     </div>
   );
 }

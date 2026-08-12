@@ -19,6 +19,7 @@ CREATE TABLE company (
   clerk_org_id TEXT UNIQUE,
   company_logo VARCHAR,
   default_template VARCHAR DEFAULT NULL,
+  is_profile_complete BOOLEAN DEFAULT false,
   created_at TIMESTAMP DEFAULT now(),
   updated_at TIMESTAMP DEFAULT now()
 );

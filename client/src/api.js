@@ -254,3 +254,20 @@ export async function updateDefaultTemplate(token, orgId, template) {
   });
   return handleResponse(response);
 }
+
+export async function fetchCompanyProfile(token, orgId) {
+  const response = await fetch(`${API_BASE}/company/profile`, {
+    headers: getHeaders(token, orgId)
+  });
+  return handleResponse(response);
+}
+
+export async function updateCompanyProfile(token, orgId, profileData) {
+  const response = await fetch(`${API_BASE}/company/profile`, {
+    method: 'PUT',
+    headers: getHeaders(token, orgId, true),
+    body: JSON.stringify(profileData)
+  });
+  return handleResponse(response);
+}
+

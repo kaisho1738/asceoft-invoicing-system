@@ -5,7 +5,9 @@ import {
     fetchCompanyBranding,
     uploadCompanyLogo,
     removeCompanyLogo,
-    updateDefaultTemplate
+    updateDefaultTemplate,
+    fetchCompanyProfile,
+    updateCompanyProfile
 } from "../api";
 import { TEMPLATES, TemplateCard } from "../components/templates/InvoiceTemplates";
 
@@ -52,14 +54,17 @@ function BrandingTab() {
                 setLoading(true);
                 const token = await getToken();
                 const data = await fetchCompanyBranding(token, orgId);
-                if (isMounted && data) {
-                    setLogo(data.company_logo || null);
-                    setDefaultTemplate(data.default_template || null);
+                if (!data) {
+                    throw new Error("Company branding details not found.");
+                }
+                if (isMounted) {
+                    setLogo(data.company_logo);
+                    setDefaultTemplate(data.default_template);
                 }
             } catch (err) {
                 console.error("Failed to load company branding:", err);
                 if (isMounted) {
-                    setFeedback({ error: "Failed to load company branding details.", message: "" });
+                    setFeedback({ error: err.message, message: "" });
                 }
             } finally {
                 if (isMounted) setLoading(false);
@@ -90,7 +95,7 @@ function BrandingTab() {
             setFeedback({ error: "", message: "Company logo updated successfully!" });
         } catch (err) {
             console.error("Failed to upload logo:", err);
-            setFeedback({ error: err.message || "Failed to upload company logo.", message: "" });
+            setFeedback({ error: err.message, message: "" });
         } finally {
             setUploading(false);
             if (fileInputRef.current) fileInputRef.current.value = "";
@@ -107,7 +112,7 @@ function BrandingTab() {
             setFeedback({ error: "", message: "Company logo removed." });
         } catch (err) {
             console.error("Failed to remove logo:", err);
-            setFeedback({ error: err.message || "Failed to remove company logo.", message: "" });
+            setFeedback({ error: err.message, message: "" });
         } finally {
             setUploading(false);
         }
@@ -123,7 +128,7 @@ function BrandingTab() {
             setFeedback({ error: "", message: `Default template set to ${templateId.charAt(0).toUpperCase() + templateId.slice(1)}.` });
         } catch (err) {
             console.error("Failed to update default template:", err);
-            setFeedback({ error: err.message || "Failed to update default template.", message: "" });
+            setFeedback({ error: err.message, message: "" });
         } finally {
             setSavingTemplate(false);
         }
@@ -139,7 +144,7 @@ function BrandingTab() {
             setFeedback({ error: "", message: "Default template removed. All templates are now freely selectable." });
         } catch (err) {
             console.error("Failed to remove default template:", err);
-            setFeedback({ error: err.message || "Failed to remove default template.", message: "" });
+            setFeedback({ error: err.message, message: "" });
         } finally {
             setSavingTemplate(false);
         }
@@ -265,6 +270,150 @@ function BrandingTab() {
     );
 }
 
+function CompanyDetailsTab() {
+    const { getToken, orgId } = useAuth();
+    const [legalName, setLegalName] = useState("");
+    const [tin, setTin] = useState("");
+    const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [feedback, setFeedback] = useState({ error: "", message: "" });
+
+    useEffect(() => {
+        let isMounted = true;
+        async function loadProfile() {
+            try {
+                setLoading(true);
+                const token = await getToken();
+                const data = await fetchCompanyProfile(token, orgId);
+                if (!data) {
+                    throw new Error("Company profile details not found.");
+                }
+                if (isMounted) {
+                    setLegalName(data.legal_name);
+                    setTin(data.tin);
+                }
+            } catch (err) {
+                console.error("Failed to load company profile:", err);
+                if (isMounted) {
+                    setFeedback({ error: err.message, message: "" });
+                }
+            } finally {
+                if (isMounted) setLoading(false);
+            }
+        }
+        loadProfile();
+        return () => { isMounted = false; };
+    }, [getToken, orgId]);
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        if (!legalName.trim()) {
+            setFeedback({ error: "Legal business name is required.", message: "" });
+            return;
+        }
+        if (!tin.trim()) {
+            setFeedback({ error: "Tax Identification Number (TIN) is required.", message: "" });
+            return;
+        }
+
+        try {
+            setSaving(true);
+            setFeedback({ error: "", message: "" });
+            const token = await getToken();
+            await updateCompanyProfile(token, orgId, {
+                legal_name: legalName.trim(),
+                tin: tin.trim(),
+            });
+            setFeedback({ error: "", message: "Company profile updated successfully!" });
+        } catch (err) {
+            console.error("Failed to update company profile:", err);
+            setFeedback({ error: err.message, message: "" });
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    if (loading) {
+        return (
+            <div className="branding-loading">
+                <i className="ti ti-loader-2 spin" /> Loading company details...
+            </div>
+        );
+    }
+
+    return (
+        <div className="branding-tab-container" style={{ maxWidth: 640 }}>
+            {feedback.error && (
+                <div className="branding-alert branding-alert-error">
+                    <i className="ti ti-alert-circle" />
+                    <span>{feedback.error}</span>
+                </div>
+            )}
+
+            {feedback.message && (
+                <div className="branding-alert branding-alert-success">
+                    <i className="ti ti-circle-check" />
+                    <span>{feedback.message}</span>
+                </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="branding-section" style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+                <div className="branding-section-header">
+                    <div>
+                        <div className="branding-section-title">Business Metadata</div>
+                        <div className="branding-section-desc">
+                            Update your organization's legal name and Tax Identification Number (TIN).
+                        </div>
+                    </div>
+                </div>
+
+                <div className="form-group">
+                    <label htmlFor="company-legal-name" style={{ display: "block", fontSize: 13, fontWeight: 500, marginBottom: 6, color: "#374151" }}>
+                        Legal Business Name <span style={{ color: "#ef4444" }}>*</span>
+                    </label>
+                    <input
+                        id="company-legal-name"
+                        type="text"
+                        className="form-input"
+                        placeholder="e.g. Acme Corporation Inc."
+                        value={legalName}
+                        onChange={(e) => setLegalName(e.target.value)}
+                        required
+                        disabled={saving}
+                    />
+                </div>
+
+                <div className="form-group">
+                    <label htmlFor="company-tin" style={{ display: "block", fontSize: 13, fontWeight: 500, marginBottom: 6, color: "#374151" }}>
+                        Tax Identification Number (TIN) <span style={{ color: "#ef4444" }}>*</span>
+                    </label>
+                    <input
+                        id="company-tin"
+                        type="text"
+                        className="form-input"
+                        placeholder="e.g. 123-456-789-000"
+                        value={tin}
+                        onChange={(e) => setTin(e.target.value)}
+                        required
+                        disabled={saving}
+                    />
+                </div>
+
+                <div style={{ paddingTop: 8 }}>
+                    <button
+                        type="submit"
+                        className="ib-btn ib-btn-primary"
+                        disabled={saving}
+                    >
+                        <i className={`ti ${saving ? "ti-loader-2 spin" : "ti-device-floppy"}`} />
+                        {saving ? "Saving Changes..." : "Save Changes"}
+                    </button>
+                </div>
+            </form>
+        </div>
+    );
+}
+
 export default function CompanyManagementPage() {
     const [activeTab, setActiveTab] = useState("branding");
 
@@ -305,6 +454,8 @@ export default function CompanyManagementPage() {
 
                             {activeTab === "branding" ? (
                                 <BrandingTab />
+                            ) : activeTab === "company" ? (
+                                <CompanyDetailsTab />
                             ) : (
                                 <div className="settings-placeholder">
                                     <p>{current.title} settings content coming soon.</p>
@@ -317,3 +468,4 @@ export default function CompanyManagementPage() {
         </AppShell>
     );
 }
+
