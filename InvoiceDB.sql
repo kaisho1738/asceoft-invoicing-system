@@ -4,7 +4,7 @@ CREATE TYPE InvoiceStatus AS ENUM ('not sent', 'unpaid', 'paid', 'overdue', 'voi
 CREATE TYPE ItemType AS ENUM ('product', 'service');
 CREATE TYPE ReminderStatus AS ENUM ('sent', 'failed', 'pending');
 CREATE TYPE PaymentMethod AS ENUM ('cash', 'gcash', 'bank_transfer', 'card');
-CREATE TYPE Role AS ENUM ('super admin','admin', 'employee', 'client');
+CREATE TYPE Role AS ENUM ('super admin','admin', 'member', 'client');
 CREATE TYPE ClientType AS ENUM ('individual', 'corporate');
 CREATE TYPE DocumentStatus AS ENUM ('pending', 'approved', 'rejected');
 CREATE TYPE PaymentStatus AS ENUM ('awaiting', 'pending', 'approved', 'rejected');
