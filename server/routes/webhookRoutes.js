@@ -51,8 +51,8 @@ router.post(
             await handleClerkWebhook(evt);
             return res.status(200).json({ success: true, message: 'Webhook processed successfully' });
         } catch (err) {
-            console.error('[Clerk Webhook] Error processing event:', err);
-            return res.status(500).json({ error: 'Internal server error processing webhook event' });
+            console.error('[Clerk Webhook] Error processing event:', err.message);
+            return res.status(400).json({ error: err.message || 'Error processing webhook event' });
         }
     }
 );

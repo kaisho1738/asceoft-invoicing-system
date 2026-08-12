@@ -41,15 +41,80 @@ export async function handleClerkWebhook(event) {
     }
 }
 
+// ==========================================
+// HELPER FUNCTIONS FOR VALIDATION & REPO LOOKUPS
+// ==========================================
+
+/**
+ * Parses and validates membership payload from Clerk organizationMembership.* webhooks
+ */
+function parseMembershipPayload(data, { requireRole = true } = {}) {
+    const clerkUserId = data.public_user_data?.user_id || data.user_id;
+    const clerkOrgId = data.organization?.id || data.organization_id;
+    const rawRole = data.role;
+
+    if (!clerkUserId) {
+        throw new Error('[Clerk Webhook] Membership user ID (public_user_data.user_id) is required.');
+    }
+    if (!clerkOrgId) {
+        throw new Error('[Clerk Webhook] Membership organization ID (organization.id) is required.');
+    }
+    if (requireRole && !rawRole) {
+        throw new Error('[Clerk Webhook] Membership role (data.role) is required.');
+    }
+
+    const role = rawRole ? rawRole.replace(/^org:/, '') : null;
+    return { clerkUserId, clerkOrgId, role };
+}
+
+/**
+ * Resolves user_id and company_id integer keys from Supabase database based on Clerk IDs
+ */
+async function getDbUserAndCompany(clerkUserId, clerkOrgId, contextMsg) {
+    const { data: user, error: userError } = await supabase
+        .from('users')
+        .select('user_id, company_id')
+        .eq('clerk_user_id', clerkUserId)
+        .maybeSingle();
+
+    if (userError || !user) {
+        throw new Error(`[Clerk Webhook] User ${clerkUserId} not found in DB when ${contextMsg}.`);
+    }
+
+    const { data: company, error: compError } = await supabase
+        .from('company')
+        .select('company_id')
+        .eq('clerk_org_id', clerkOrgId)
+        .maybeSingle();
+
+    if (compError || !company) {
+        throw new Error(`[Clerk Webhook] Company ${clerkOrgId} not found in DB when ${contextMsg}.`);
+    }
+
+    return { user, company };
+}
+
+// ==========================================
+// EVENT HANDLERS
+// ==========================================
+
 /**
  * Handle user.created event from Clerk
  */
 async function handleUserCreated(data) {
     const clerkUserId = data.id;
-    const email = data.email_addresses?.[0]?.email_address || '';
+    const email = data.email_addresses?.[0]?.email_address;
     const firstName = data.first_name || '';
     const lastName = data.last_name || '';
-    const userRole = data.public_metadata?.role || 'admin';
+    const userRole = data.public_metadata?.role || 'member';
+
+    if (!clerkUserId) {
+        throw new Error('[Clerk Webhook] User ID (data.id) is required.');
+    }
+
+    if (!email) {
+        throw new Error('[Clerk Webhook] Primary email address is required.');
+    }
 
     // 1. Check if user already exists
     const { data: existingUser, error: findError } = await supabase
@@ -96,6 +161,10 @@ async function handleUserCreated(data) {
  */
 async function handleUserUpdated(data) {
     const clerkUserId = data.id;
+    if (!clerkUserId) {
+        throw new Error('[Clerk Webhook] User ID (data.id) is required.');
+    }
+
     const email = data.email_addresses?.[0]?.email_address;
     const firstName = data.first_name;
     const lastName = data.last_name;
@@ -130,6 +199,10 @@ async function handleUserUpdated(data) {
  */
 async function handleUserDeleted(data) {
     const clerkUserId = data.id;
+    if (!clerkUserId) {
+        throw new Error('[Clerk Webhook] User ID (data.id) is required.');
+    }
+
     const { error } = await supabase
         .from('users')
         .delete()
@@ -149,10 +222,22 @@ async function handleUserDeleted(data) {
  */
 async function handleOrganizationCreated(data) {
     const clerkOrgId = data.id;
-    const legalName = data.name || 'Unnamed Company';
+    const legalName = data.name;
     const tin = data.public_metadata?.tin || '';
     const companyLogo = data.image_url || data.logo_url || null;
     const createdBy = data.created_by;
+
+    if (!clerkOrgId) {
+        throw new Error('[Clerk Webhook] Organization ID (data.id) is required.');
+    }
+
+    if (!legalName) {
+        throw new Error('[Clerk Webhook] Organization name (data.name) is required.');
+    }
+
+    if (!createdBy) {
+        throw new Error('[Clerk Webhook] Organization creator ID (data.created_by) is required.');
+    }
 
     // Check if company already exists
     let companyRecord;
@@ -240,6 +325,10 @@ async function handleOrganizationCreated(data) {
  */
 async function handleOrganizationUpdated(data) {
     const clerkOrgId = data.id;
+    if (!clerkOrgId) {
+        throw new Error('[Clerk Webhook] Organization ID (data.id) is required.');
+    }
+
     const legalName = data.name;
     const tin = data.public_metadata?.tin;
     const companyLogo = data.image_url || data.logo_url;
@@ -272,6 +361,10 @@ async function handleOrganizationUpdated(data) {
  */
 async function handleOrganizationDeleted(data) {
     const clerkOrgId = data.id;
+    if (!clerkOrgId) {
+        throw new Error('[Clerk Webhook] Organization ID (data.id) is required.');
+    }
+
     const { error } = await supabase
         .from('company')
         .delete()
@@ -290,39 +383,8 @@ async function handleOrganizationDeleted(data) {
  * Handle organizationMembership.created event from Clerk
  */
 async function handleOrganizationMembershipCreated(data) {
-    const clerkUserId = data.public_user_data?.user_id || data.user_id;
-    const clerkOrgId = data.organization?.id || data.organization_id;
-    const rawRole = data.role || 'member';
-    const role = rawRole.replace(/^org:/, '');
-
-    if (!clerkUserId || !clerkOrgId) {
-        console.warn('[Clerk Webhook] organizationMembership.created missing clerkUserId or clerkOrgId', data);
-        return;
-    }
-
-    // 1. Get user record
-    const { data: user, error: userError } = await supabase
-        .from('users')
-        .select('user_id, company_id')
-        .eq('clerk_user_id', clerkUserId)
-        .maybeSingle();
-
-    if (userError || !user) {
-        console.warn(`[Clerk Webhook] User ${clerkUserId} not found in DB when creating membership.`);
-        return;
-    }
-
-    // 2. Get company record
-    const { data: company, error: compError } = await supabase
-        .from('company')
-        .select('company_id')
-        .eq('clerk_org_id', clerkOrgId)
-        .maybeSingle();
-
-    if (compError || !company) {
-        console.warn(`[Clerk Webhook] Company ${clerkOrgId} not found in DB when creating membership.`);
-        return;
-    }
+    const { clerkUserId, clerkOrgId, role } = parseMembershipPayload(data, { requireRole: true });
+    const { user, company } = await getDbUserAndCompany(clerkUserId, clerkOrgId, 'creating membership');
 
     // Check existing membership to preserve super admin role
     const { data: existingMembership } = await supabase
@@ -336,7 +398,7 @@ async function handleOrganizationMembershipCreated(data) {
         ? 'super admin'
         : role;
 
-    // 3. Upsert into user_companies junction table
+    // Upsert into user_companies junction table
     const { error: membershipError } = await supabase
         .from('user_companies')
         .upsert({
@@ -365,26 +427,8 @@ async function handleOrganizationMembershipCreated(data) {
  * Handle organizationMembership.updated event from Clerk
  */
 async function handleOrganizationMembershipUpdated(data) {
-    const clerkUserId = data.public_user_data?.user_id || data.user_id;
-    const clerkOrgId = data.organization?.id || data.organization_id;
-    const rawRole = data.role || 'member';
-    const role = rawRole.replace(/^org:/, '');
-
-    if (!clerkUserId || !clerkOrgId) return;
-
-    const { data: user } = await supabase
-        .from('users')
-        .select('user_id')
-        .eq('clerk_user_id', clerkUserId)
-        .maybeSingle();
-
-    const { data: company } = await supabase
-        .from('company')
-        .select('company_id')
-        .eq('clerk_org_id', clerkOrgId)
-        .maybeSingle();
-
-    if (!user || !company) return;
+    const { clerkUserId, clerkOrgId, role } = parseMembershipPayload(data, { requireRole: true });
+    const { user, company } = await getDbUserAndCompany(clerkUserId, clerkOrgId, 'updating membership');
 
     // Preserve super admin role if it's the organization creator
     const { data: currentMembership } = await supabase
@@ -416,24 +460,8 @@ async function handleOrganizationMembershipUpdated(data) {
  * Handle organizationMembership.deleted event from Clerk
  */
 async function handleOrganizationMembershipDeleted(data) {
-    const clerkUserId = data.public_user_data?.user_id || data.user_id;
-    const clerkOrgId = data.organization?.id || data.organization_id;
-
-    if (!clerkUserId || !clerkOrgId) return;
-
-    const { data: user } = await supabase
-        .from('users')
-        .select('user_id, company_id')
-        .eq('clerk_user_id', clerkUserId)
-        .maybeSingle();
-
-    const { data: company } = await supabase
-        .from('company')
-        .select('company_id')
-        .eq('clerk_org_id', clerkOrgId)
-        .maybeSingle();
-
-    if (!user || !company) return;
+    const { clerkUserId, clerkOrgId } = parseMembershipPayload(data, { requireRole: false });
+    const { user, company } = await getDbUserAndCompany(clerkUserId, clerkOrgId, 'deleting membership');
 
     const { error } = await supabase
         .from('user_companies')
