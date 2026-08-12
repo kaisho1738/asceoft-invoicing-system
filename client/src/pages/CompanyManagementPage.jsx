@@ -36,7 +36,7 @@ const TAB_CONTENT = {
 };
 
 function BrandingTab() {
-    const { getToken } = useAuth();
+    const { getToken, orgId } = useAuth();
     const [logo, setLogo] = useState(null);
     const [defaultTemplate, setDefaultTemplate] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -51,7 +51,7 @@ function BrandingTab() {
             try {
                 setLoading(true);
                 const token = await getToken();
-                const data = await fetchCompanyBranding(token);
+                const data = await fetchCompanyBranding(token, orgId);
                 if (isMounted && data) {
                     setLogo(data.company_logo || null);
                     setDefaultTemplate(data.default_template || null);
@@ -67,7 +67,7 @@ function BrandingTab() {
         }
         loadBranding();
         return () => { isMounted = false; };
-    }, [getToken]);
+    }, [getToken, orgId]);
 
     const handleFileChange = async (e) => {
         const file = e.target.files?.[0];
@@ -85,7 +85,7 @@ function BrandingTab() {
             const formData = new FormData();
             formData.append("file", file);
 
-            const res = await uploadCompanyLogo(token, formData);
+            const res = await uploadCompanyLogo(token, orgId, formData);
             setLogo(res.company_logo);
             setFeedback({ error: "", message: "Company logo updated successfully!" });
         } catch (err) {
@@ -102,7 +102,7 @@ function BrandingTab() {
             setUploading(true);
             setFeedback({ error: "", message: "" });
             const token = await getToken();
-            await removeCompanyLogo(token);
+            await removeCompanyLogo(token, orgId);
             setLogo(null);
             setFeedback({ error: "", message: "Company logo removed." });
         } catch (err) {
@@ -118,7 +118,7 @@ function BrandingTab() {
             setSavingTemplate(true);
             setFeedback({ error: "", message: "" });
             const token = await getToken();
-            const res = await updateDefaultTemplate(token, templateId);
+            const res = await updateDefaultTemplate(token, orgId, templateId);
             setDefaultTemplate(res.default_template);
             setFeedback({ error: "", message: `Default template set to ${templateId.charAt(0).toUpperCase() + templateId.slice(1)}.` });
         } catch (err) {
@@ -134,7 +134,7 @@ function BrandingTab() {
             setSavingTemplate(true);
             setFeedback({ error: "", message: "" });
             const token = await getToken();
-            await updateDefaultTemplate(token, null);
+            await updateDefaultTemplate(token, orgId, null);
             setDefaultTemplate(null);
             setFeedback({ error: "", message: "Default template removed. All templates are now freely selectable." });
         } catch (err) {

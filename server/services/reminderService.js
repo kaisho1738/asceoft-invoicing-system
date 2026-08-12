@@ -3,6 +3,7 @@ import * as invoiceRepo from '../repositories/invoiceRepository.js';
 import * as reminderRepo from '../repositories/reminderRepository.js';
 import { sendEmail, getFromAddress } from '../config/email.js';
 import { invoiceReminder } from './emailTemplates.js';
+import { getActiveCompanyId } from '../utils/companyHelper.js';
 
 const REMINDER_TYPE_MAP = {
     send_now: 'send_now',
@@ -54,18 +55,8 @@ export function getInvoiceClientName(invoice) {
     return `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || 'Valued Client';
 }
 
-async function getUserCompanyId(userId) {
-    const { data: userData, error: userError } = await supabase
-        .from('users')
-        .select('company_id')
-        .eq('clerk_user_id', userId)
-        .single();
-
-    if (userError || !userData) {
-        throw Object.assign(new Error('User not found in database'), { statusCode: 404 });
-    }
-
-    return userData.company_id;
+async function getUserCompanyId(userId, orgId) {
+    return await getActiveCompanyId(orgId, userId);
 }
 
 async function getCompanyName(companyId) {
@@ -80,8 +71,8 @@ async function getCompanyName(companyId) {
     return data.legal_name || 'Asceoft Invoicing';
 }
 
-async function getInvoiceForCompany(userId, invoiceId) {
-    const companyId = await getUserCompanyId(userId);
+async function getInvoiceForCompany(userId, invoiceId, orgId) {
+    const companyId = await getUserCompanyId(userId, orgId);
     const invoice = await invoiceRepo.findById(invoiceId);
 
     if (!invoice || invoice.company_id !== companyId) {
@@ -124,8 +115,8 @@ export function normalizeReminderPayload(body = {}, invoice) {
     };
 }
 
-export async function getInvoiceReminders(userId, invoiceId) {
-    const { invoice } = await getInvoiceForCompany(userId, invoiceId);
+export async function getInvoiceReminders(userId, invoiceId, orgId) {
+    const { invoice } = await getInvoiceForCompany(userId, invoiceId, orgId);
     const reminders = await reminderRepo.findByInvoiceId(invoiceId);
     return reminders.map(serializeReminder);
 }
@@ -159,8 +150,8 @@ export async function sendReminderEmail(invoice, companyId, reminder) {
     }
 }
 
-export async function createInvoiceReminder(userId, invoiceId, body) {
-    const { invoice, companyId } = await getInvoiceForCompany(userId, invoiceId);
+export async function createInvoiceReminder(userId, invoiceId, body, orgId) {
+    const { invoice, companyId } = await getInvoiceForCompany(userId, invoiceId, orgId);
     const reminderPayload = normalizeReminderPayload(body, invoice);
     const reminder = await reminderRepo.create(reminderPayload);
     const serialized = serializeReminder(reminder);

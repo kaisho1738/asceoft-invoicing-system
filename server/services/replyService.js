@@ -2,19 +2,10 @@ import supabase from '../supabase.js';
 import * as invoiceRepo from '../repositories/invoiceRepository.js';
 import * as reminderRepo from '../repositories/reminderRepository.js';
 import * as replyRepo from '../repositories/replyRepository.js';
+import { getActiveCompanyId } from '../utils/companyHelper.js';
 
-async function getUserCompanyId(userId) {
-    const { data: userData, error: userError } = await supabase
-        .from('users')
-        .select('company_id')
-        .eq('clerk_user_id', userId)
-        .single();
-
-    if (userError || !userData) {
-        throw Object.assign(new Error('User not found in database'), { statusCode: 404 });
-    }
-
-    return userData.company_id;
+async function getUserCompanyId(userId, orgId) {
+    return await getActiveCompanyId(orgId, userId);
 }
 
 export function serializeReply(reply) {
@@ -32,8 +23,8 @@ export function serializeReply(reply) {
     };
 }
 
-export async function getInvoiceReplies(userId, invoiceId) {
-    const companyId = await getUserCompanyId(userId);
+export async function getInvoiceReplies(userId, invoiceId, orgId) {
+    const companyId = await getUserCompanyId(userId, orgId);
     const invoice = await invoiceRepo.findById(invoiceId);
 
     if (!invoice || invoice.company_id !== companyId) {
@@ -56,8 +47,8 @@ export async function getInvoiceReplies(userId, invoiceId) {
     );
 }
 
-export async function acknowledgeReply(userId, replyId) {
-    const companyId = await getUserCompanyId(userId);
+export async function acknowledgeReply(userId, replyId, orgId) {
+    const companyId = await getUserCompanyId(userId, orgId);
     const reply = await replyRepo.findById(replyId);
 
     if (!reply) {

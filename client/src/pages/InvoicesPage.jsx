@@ -365,7 +365,7 @@ export default function InvoicesPage() {
       setPaymentStatusLoading(true);
       setError("");
       const token = await getToken();
-      const updatedInvoice = await updateInvoicePaymentStatus(token, invoiceId, targetPaymentStatus, message);
+      const updatedInvoice = await updateInvoicePaymentStatus(token, orgId, invoiceId, targetPaymentStatus, message);
 
       setInvoices((prev) =>
         prev.map((inv) => (inv.invoice_id === invoiceId ? updatedInvoice : inv))
@@ -566,8 +566,8 @@ export default function InvoicesPage() {
       if (!token) throw new Error("Unable to load your Clerk session");
 
       const [clientData, invoiceData] = await Promise.all([
-        fetchClients(token),
-        fetchAllInvoices(token),
+        fetchClients(token, orgId),
+        fetchAllInvoices(token, orgId),
       ]);
       setClients(clientData);
       setInvoices(invoiceData);
@@ -839,7 +839,7 @@ export default function InvoicesPage() {
 
       let targetInvoice = null;
       if (editingInvoiceId) {
-        const updated = await updateInvoice(token, editingInvoiceId, payload);
+        const updated = await updateInvoice(token, orgId, editingInvoiceId, payload);
         setInvoices((prev) => prev.map(inv => inv.invoice_id === editingInvoiceId ? updated : inv));
         // If the details modal is showing the same invoice, update it as well
         if (selectedInvoice && selectedInvoice.invoice_id === editingInvoiceId) {
@@ -848,7 +848,7 @@ export default function InvoicesPage() {
         targetInvoice = updated;
         setMessage("Invoice updated successfully");
       } else {
-        const created = await createInvoice(token, payload);
+        const created = await createInvoice(token, orgId, payload);
         setInvoices((prev) => [created, ...prev]);
         targetInvoice = created;
         setMessage("Invoice created successfully");
@@ -927,8 +927,8 @@ export default function InvoicesPage() {
       if (!token) throw new Error("Unable to load Clerk token");
 
       const [reminders, notifications] = await Promise.all([
-        fetchInvoiceReminders(token, invoice.invoice_id),
-        fetchInvoiceNotifications(token, invoice.invoice_id),
+        fetchInvoiceReminders(token, orgId, invoice.invoice_id),
+        fetchInvoiceNotifications(token, orgId, invoice.invoice_id),
       ]);
       setReminderMenuHistory(reminders);
       setNotificationsHistory(notifications);
@@ -959,7 +959,7 @@ export default function InvoicesPage() {
       const token = await getToken();
       if (!token) throw new Error("Unable to load Clerk token");
 
-      const reminder = await createInvoiceReminder(token, reminderInvoice.invoice_id, {
+      const reminder = await createInvoiceReminder(token, orgId, reminderInvoice.invoice_id, {
         reminder_type: reminderType,
       });
 
@@ -985,7 +985,7 @@ export default function InvoicesPage() {
       const token = await getToken();
       if (!token) throw new Error("Unable to load Clerk token");
 
-      await acknowledgeNotification(token, reminderInvoice.invoice_id, replyId);
+      await acknowledgeNotification(token, orgId, reminderInvoice.invoice_id, replyId);
 
       setNotificationsHistory((prev) =>
         prev.map((n) => (n.reply_id === replyId ? { ...n, is_read: true } : n)),
@@ -1072,7 +1072,7 @@ export default function InvoicesPage() {
       const token = await getToken();
       if (!token) throw new Error("Unable to load Clerk token");
 
-      const result = await voidInvoice(token, invoice.invoice_id, { void_reason: trimmedReason });
+      const result = await voidInvoice(token, orgId, invoice.invoice_id, { void_reason: trimmedReason });
       setInvoices((prev) => [
         result.replacement_invoice,
         result.voided_invoice,

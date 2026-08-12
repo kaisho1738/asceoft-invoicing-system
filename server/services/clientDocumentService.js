@@ -1,6 +1,7 @@
 import supabase from '../supabase.js';
 import * as docRepo from '../repositories/clientDocuments.js';
 import * as clientRepo from '../repositories/clientRepository.js';
+import { getActiveCompanyId } from '../utils/companyHelper.js';
 
 /*
   Business logic for client document operations.
@@ -20,10 +21,10 @@ function mapDocument(doc) {
   };
 }
 
-async function getDbUserId(clerkUserId) {
+async function getDbUser(clerkUserId) {
   const { data, error } = await supabase
     .from('users')
-    .select('user_id, company_id')
+    .select('user_id')
     .eq('clerk_user_id', clerkUserId)
     .single();
 
@@ -41,16 +42,17 @@ async function verifyClientOwnership(clientId, companyId) {
   return client;
 }
 
-export async function getClientDocuments(clerkUserId, clientId) {
-  const { company_id } = await getDbUserId(clerkUserId);
+export async function getClientDocuments(clerkUserId, clientId, orgId) {
+  const company_id = await getActiveCompanyId(orgId, clerkUserId);
   await verifyClientOwnership(clientId, company_id);
 
   const docs = await docRepo.findAllByClientId(clientId);
   return docs.map(mapDocument);
 }
 
-export async function uploadDocument(clerkUserId, clientId, file, document_type) {
-  const { user_id, company_id } = await getDbUserId(clerkUserId);
+export async function uploadDocument(clerkUserId, clientId, file, document_type, orgId) {
+  const { user_id } = await getDbUser(clerkUserId);
+  const company_id = await getActiveCompanyId(orgId, clerkUserId);
   await verifyClientOwnership(clientId, company_id);
 
   const ext = file.originalname.split('.').pop();
@@ -81,8 +83,8 @@ export async function uploadDocument(clerkUserId, clientId, file, document_type)
   return mapDocument(doc);
 }
 
-export async function deleteDocument(clerkUserId, clientId, documentId) {
-  const { company_id } = await getDbUserId(clerkUserId);
+export async function deleteDocument(clerkUserId, clientId, documentId, orgId) {
+  const company_id = await getActiveCompanyId(orgId, clerkUserId);
   await verifyClientOwnership(clientId, company_id);
 
   const doc = await docRepo.findById(documentId);

@@ -4,6 +4,7 @@ import * as reminderRepo from '../repositories/reminderRepository.js';
 import * as reminderService from './reminderService.js';
 import { sendEmail } from '../config/email.js'
 import { actualInvoice, paymentApproved, paymentRejected } from './emailTemplates.js'
+import { getActiveCompanyId } from '../utils/companyHelper.js';
 /*
 Service functions for invoice ops.
 Handles verfications/requirements before calling repository functions.
@@ -158,8 +159,8 @@ export function normalizeInvoicePayload(body, { companyId, userId, internalUserI
     };
 }
 
-export async function getInvoices(userId) {
-    const companyId = await getUserCompanyId(userId);
+export async function getInvoices(userId, orgId) {
+    const companyId = await getUserCompanyId(userId, orgId);
     const invoices = await invoiceRepo.findAllByCompanyId(companyId);
     const reminders = await Promise.all(
         invoices.map(async (invoice) => ({
@@ -171,8 +172,8 @@ export async function getInvoices(userId) {
     return invoices.map((invoice) => serializeInvoice(invoice, { hasReminders: reminderLookup.get(invoice.invoice_id) || false })).sort((a, b) => b.invoice_id - a.invoice_id);
 }
 
-export async function getClientInvoices(userId, clientId) {
-    const companyId = await getUserCompanyId(userId);
+export async function getClientInvoices(userId, clientId, orgId) {
+    const companyId = await getUserCompanyId(userId, orgId);
 
     const { data: clientData } = await supabase
         .from('client')
@@ -195,8 +196,8 @@ export async function getClientInvoices(userId, clientId) {
     return invoices.map((invoice) => serializeInvoice(invoice, { hasReminders: reminderLookup.get(invoice.invoice_id) || false })).sort((a, b) => b.invoice_id - a.invoice_id);
 }
 
-export async function createInvoice(userId, body) {
-    const companyId = await getUserCompanyId(userId);
+export async function createInvoice(userId, body, orgId) {
+    const companyId = await getUserCompanyId(userId, orgId);
     const internalUserId = await getUserInternalId(userId);
     const invoicePayload = normalizeInvoicePayload(body, { companyId, userId, internalUserId });
     const invoice = await invoiceRepo.create(invoicePayload);
@@ -213,8 +214,8 @@ export async function createInvoice(userId, body) {
     return serializeInvoice({ ...invoice, items: invoicePayload.items }, { hasReminders: immediateReminderRequested });
 }
 
-export async function updateInvoice(userId, invoiceId, body) {
-    const companyId = await getUserCompanyId(userId);
+export async function updateInvoice(userId, invoiceId, body, orgId) {
+    const companyId = await getUserCompanyId(userId, orgId);
     const existingInvoice = await invoiceRepo.findById(invoiceId);
 
     if (!existingInvoice || existingInvoice.company_id !== companyId) {
@@ -233,8 +234,8 @@ export async function updateInvoice(userId, invoiceId, body) {
     return serializeInvoice({ ...invoice, items: invoicePayload.items }, { hasReminders: false });
 }
 
-export async function deleteInvoice(userId, invoiceId) {
-    const companyId = await getUserCompanyId(userId);
+export async function deleteInvoice(userId, invoiceId, orgId) {
+    const companyId = await getUserCompanyId(userId, orgId);
     const existingInvoice = await invoiceRepo.findById(invoiceId);
 
     if (!existingInvoice || existingInvoice.company_id !== companyId) {
@@ -251,8 +252,8 @@ export async function deleteInvoice(userId, invoiceId) {
     return { invoice_id: invoiceId };
 }
 
-export async function voidInvoice(userId, invoiceId, body = {}) {
-    const companyId = await getUserCompanyId(userId);
+export async function voidInvoice(userId, invoiceId, body = {}, orgId) {
+    const companyId = await getUserCompanyId(userId, orgId);
     const existingInvoice = await invoiceRepo.findById(invoiceId);
 
     if (!existingInvoice || existingInvoice.company_id !== companyId) {
@@ -310,8 +311,8 @@ function formatInvoiceLabelForSend(invoiceId) {
     return `INV-${String(invoiceId).padStart(4, '0')}`;
 }
 
-export async function sendInvoice(userId, invoiceId, body = {}) {
-    const companyId = await getUserCompanyId(userId);
+export async function sendInvoice(userId, invoiceId, body = {}, orgId) {
+    const companyId = await getUserCompanyId(userId, orgId);
     const internalUserId = await getUserInternalId(userId);
     const existingInvoice = await invoiceRepo.findById(invoiceId);
 
@@ -387,8 +388,8 @@ export async function sendInvoice(userId, invoiceId, body = {}) {
     return serializeInvoice({ ...updatedInvoice, items: invoiceItems }, { hasReminders });
 }
 
-export async function getInvoiceById(userId, invoiceId) {
-    const companyId = await getUserCompanyId(userId);
+export async function getInvoiceById(userId, invoiceId, orgId) {
+    const companyId = await getUserCompanyId(userId, orgId);
     const invoice = await invoiceRepo.findById(invoiceId);
 
     if (!invoice || invoice.company_id !== companyId) {
@@ -398,8 +399,8 @@ export async function getInvoiceById(userId, invoiceId) {
     return serializeInvoice(invoice);
 }
 
-export async function writeOffClientInvoices(userId, clientId, voidReason = 'Client archived') {
-    const companyId = await getUserCompanyId(userId);
+export async function writeOffClientInvoices(userId, clientId, voidReason = 'Client archived', orgId) {
+    const companyId = await getUserCompanyId(userId, orgId);
     const { data: clientData } = await supabase
         .from('client')
         .select('company_id')
@@ -413,8 +414,8 @@ export async function writeOffClientInvoices(userId, clientId, voidReason = 'Cli
     return invoiceRepo.writeOffInvoicesByClientId(clientId, voidReason);
 }
 
-export async function updatePaymentStatus(userId, invoiceId, paymentStatus, body = {}) {
-    const companyId = await getUserCompanyId(userId);
+export async function updatePaymentStatus(userId, invoiceId, paymentStatus, body = {}, orgId) {
+    const companyId = await getUserCompanyId(userId, orgId);
     const existingInvoice = await invoiceRepo.findById(invoiceId);
 
     if (!existingInvoice || existingInvoice.company_id !== companyId) {
@@ -524,18 +525,8 @@ function escapeHtml(value) {
         .replace(/'/g, '&#39;');
 }
 
-async function getUserCompanyId(userId) {
-    const { data: userData, error: userError } = await supabase
-        .from('users')
-        .select('company_id')
-        .eq('clerk_user_id', userId)
-        .single();
-
-    if (userError || !userData) {
-        throw Object.assign(new Error('User not found in database'), { statusCode: 404 });
-    }
-
-    return userData.company_id;
+async function getUserCompanyId(userId, orgId) {
+    return await getActiveCompanyId(orgId, userId);
 }
 
 async function getUserInternalId(userId) {

@@ -14,7 +14,7 @@ router.get('/', requireAuth(), async (req, res) => {
             return res.status(403).json({ message: 'Select an organization' });
         }
 
-        const branding = await companyService.getCompanyBranding(userId);
+        const branding = await companyService.getCompanyBranding(userId, orgId);
         res.json(branding);
     } catch (err) {
         console.error('GET /api/company error:', err);
@@ -34,7 +34,7 @@ router.post('/logo', requireAuth(), upload.single('file'), async (req, res) => {
             return res.status(400).json({ message: 'No file provided' });
         }
 
-        const logoUrl = await companyService.uploadCompanyLogo(userId, req.file);
+        const logoUrl = await companyService.uploadCompanyLogo(userId, req.file, orgId);
         res.json({ company_logo: logoUrl });
     } catch (err) {
         console.error('POST /api/company/logo error:', err);
@@ -50,7 +50,7 @@ router.delete('/logo', requireAuth(), async (req, res) => {
             return res.status(403).json({ message: 'Select an organization' });
         }
 
-        await companyService.removeCompanyLogo(userId);
+        await companyService.removeCompanyLogo(userId, orgId);
         res.json({ company_logo: null });
     } catch (err) {
         console.error('DELETE /api/company/logo error:', err);
@@ -67,7 +67,7 @@ router.put('/default-template', requireAuth(), async (req, res) => {
         }
 
         const { template } = req.body;
-        const defaultTemplate = await companyService.updateDefaultTemplate(userId, template);
+        const defaultTemplate = await companyService.updateDefaultTemplate(userId, template, orgId);
         res.json({ default_template: defaultTemplate });
     } catch (err) {
         console.error('PUT /api/company/default-template error:', err);

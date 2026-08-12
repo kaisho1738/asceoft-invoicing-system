@@ -1,5 +1,6 @@
 import supabase from '../supabase.js';
 import * as clientRepo from '../repositories/clientRepository.js';
+import { getActiveCompanyId } from '../utils/companyHelper.js';
 
 /*
 Service functions for client ops. 
@@ -85,14 +86,14 @@ function mapClient(client) {
     };
 }
 
-export async function getClients(userId) {
-    const companyId = await getUserCompanyId(userId);
+export async function getClients(userId, orgId) {
+    const companyId = await getUserCompanyId(userId, orgId);
     const clients = await clientRepo.findAllByCompanyId(companyId);
     return clients.map(mapClient);
 }
 
-export async function getClientById(userId, clientId) {
-    const companyId = await getUserCompanyId(userId);
+export async function getClientById(userId, clientId, orgId) {
+    const companyId = await getUserCompanyId(userId, orgId);
     const client = await clientRepo.findById(clientId);
 
     if (!client || client.company_id !== companyId) {
@@ -102,8 +103,8 @@ export async function getClientById(userId, clientId) {
     return mapClient(client);
 }
 
-export async function createClient(userId, body) {
-    const companyId = await getUserCompanyId(userId);
+export async function createClient(userId, body, orgId) {
+    const companyId = await getUserCompanyId(userId, orgId);
     const { contact_persons, billing_info, ...clientData } = body;
     const existingClients = await clientRepo.findAllByCompanyId(companyId);
     const { clientType, displayName } = validateClientPayload({ ...clientData, contact_persons }, existingClients);
@@ -120,36 +121,35 @@ export async function createClient(userId, body) {
     return mapClient(client);
 }
 
-export async function updateClient(userId, clientId, body) {
-    const companyId = await getUserCompanyId(userId);
+export async function updateClient(userId, clientId, body, orgId) {
+    const companyId = await getUserCompanyId(userId, orgId);
     const client = await clientRepo.findById(clientId);
 
     if (!client || client.company_id !== companyId) {
-        throw Object.assign(new Error('Client not found'), { statusCode: 404 })
+        throw Object.assign(new Error('Client not found'), { statusCode: 404 });
     }
 
     const { contact_persons, billing_info, ...clientData } = body;
     const existingClients = await clientRepo.findAllByCompanyId(companyId);
     const { clientType, displayName } = validateClientPayload({ ...clientData, contact_persons }, existingClients, clientId);
 
-    const updatedClient = await
-        clientRepo.update(clientId, {
-            ...clientData,
-            client_type: clientType,
-            display_name: displayName,
-            contact_persons,
-            billing_info,
-        });
+    const updatedClient = await clientRepo.update(clientId, {
+        ...clientData,
+        client_type: clientType,
+        display_name: displayName,
+        contact_persons,
+        billing_info,
+    });
 
     return mapClient(updatedClient);
 }
 
-export async function updateClientDocumentStatus(userId, clientId, documentStatus) {
+export async function updateClientDocumentStatus(userId, clientId, documentStatus, orgId) {
     if (!DOCUMENT_STATUSES.has(documentStatus)) {
         throw Object.assign(new Error('Invalid document status'), { statusCode: 400 });
     }
 
-    const companyId = await getUserCompanyId(userId);
+    const companyId = await getUserCompanyId(userId, orgId);
     const client = await clientRepo.findById(clientId);
 
     if (!client || client.company_id !== companyId) {
@@ -160,8 +160,8 @@ export async function updateClientDocumentStatus(userId, clientId, documentStatu
     return mapClient(updatedClient);
 }
 
-export async function deleteClient(userId, clientId) {
-    const client = await getClientById(userId, clientId);
+export async function deleteClient(userId, clientId, orgId) {
+    const client = await getClientById(userId, clientId, orgId);
 
     if (!client) {
         throw Object.assign(new Error('Client not found'), { statusCode: 404 });
@@ -172,8 +172,8 @@ export async function deleteClient(userId, clientId) {
     return { client_id: clientId };
 }
 
-export async function unarchiveClient(userId, clientId) {
-    const companyId = await getUserCompanyId(userId);
+export async function unarchiveClient(userId, clientId, orgId) {
+    const companyId = await getUserCompanyId(userId, orgId);
     const client = await clientRepo.findById(clientId);
 
     if (!client || client.company_id !== companyId) {
@@ -185,16 +185,6 @@ export async function unarchiveClient(userId, clientId) {
     return mapClient(updatedClient);
 }
 
-async function getUserCompanyId(userId) {
-    const { data: userData, error: userError } = await supabase
-        .from('users')
-        .select('company_id')
-        .eq('clerk_user_id', userId)
-        .single();
-
-    if (userError || !userData) {
-        throw Object.assign(new Error('User not found in database'), { statusCode: 404 });
-    }
-
-    return userData.company_id;
+async function getUserCompanyId(userId, orgId) {
+    return await getActiveCompanyId(orgId, userId);
 }

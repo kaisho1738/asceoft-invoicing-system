@@ -1,7 +1,8 @@
 import supabase from '../supabase.js';
+import { getActiveCompanyId } from '../utils/companyHelper.js';
 
-export async function getCompanyBranding(clerkUserId) {
-    const { company_id } = await getDbUserId(clerkUserId);
+export async function getCompanyBranding(clerkUserId, orgId) {
+    const company_id = await getActiveCompanyId(orgId, clerkUserId);
 
     const { data, error } = await supabase
         .from('company')
@@ -31,8 +32,8 @@ export async function getCompanyBranding(clerkUserId) {
     };
 }
 
-export async function uploadCompanyLogo(clerkUserId, file) {
-    const { company_id } = await getDbUserId(clerkUserId);
+export async function uploadCompanyLogo(clerkUserId, file, orgId) {
+    const company_id = await getActiveCompanyId(orgId, clerkUserId);
 
     const ext = file.originalname.split('.').pop();
     const storagePath = `${company_id}/logo_${Date.now()}.${ext}`;
@@ -64,8 +65,8 @@ export async function uploadCompanyLogo(clerkUserId, file) {
     return logoUrl;
 }
 
-export async function removeCompanyLogo(clerkUserId) {
-    const { company_id } = await getDbUserId(clerkUserId);
+export async function removeCompanyLogo(clerkUserId, orgId) {
+    const company_id = await getActiveCompanyId(orgId, clerkUserId);
 
     const { error: updateError } = await supabase
         .from('company')
@@ -77,8 +78,8 @@ export async function removeCompanyLogo(clerkUserId) {
     return true;
 }
 
-export async function updateDefaultTemplate(clerkUserId, template) {
-    const { company_id } = await getDbUserId(clerkUserId);
+export async function updateDefaultTemplate(clerkUserId, template, orgId) {
+    const company_id = await getActiveCompanyId(orgId, clerkUserId);
 
     let templateValue = template;
     if (templateValue !== null && templateValue !== undefined && templateValue !== '') {
@@ -104,17 +105,4 @@ export async function updateDefaultTemplate(clerkUserId, template) {
     }
 
     return templateValue;
-}
-
-async function getDbUserId(clerkUserId) {
-    const { data, error } = await supabase
-        .from('users')
-        .select('user_id, company_id')
-        .eq('clerk_user_id', clerkUserId)
-        .single();
-
-    if (error || !data) {
-        throw Object.assign(new Error('User not found'), { statusCode: 404 });
-    }
-    return data;
 }

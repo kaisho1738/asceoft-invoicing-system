@@ -43,7 +43,7 @@ export default function InvoiceBuilderPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const location = useLocation();
-  const { getToken } = useAuth();
+  const { getToken, orgId } = useAuth();
   const { toast, showToast } = useToast();
 
   const invoiceIdParam = searchParams.get("id");
@@ -67,7 +67,7 @@ export default function InvoiceBuilderPage() {
     async function loadCompanyBranding() {
       try {
         const token = await getToken();
-        const branding = await fetchCompanyBranding(token);
+        const branding = await fetchCompanyBranding(token, orgId);
         if (isMounted && branding?.default_template) {
           setDefaultTemplate(branding.default_template);
           setActiveTemplate(branding.default_template);
@@ -78,7 +78,7 @@ export default function InvoiceBuilderPage() {
     }
     loadCompanyBranding();
     return () => { isMounted = false; };
-  }, [getToken]);
+  }, [getToken, orgId]);
 
   async function handleSendInvoice() {
     if (!paperRef.current) return;
@@ -86,7 +86,7 @@ export default function InvoiceBuilderPage() {
     try {
       const pdfBase64 = await generatePdfBase64(paperRef.current);
       const token = await getToken();
-      await sendInvoiceEmail(token, invoice.numericId, {
+      await sendInvoiceEmail(token, orgId, invoice.numericId, {
         clientEmail: invoice.client.email,
         clientName: invoice.client.name,
         attachment: buildAttachment(invoice, pdfBase64),
@@ -155,7 +155,7 @@ export default function InvoiceBuilderPage() {
       try {
         setLoading(true);
         const token = await getToken();
-        const data = await fetchInvoiceById(token, invoiceIdParam);
+        const data = await fetchInvoiceById(token, orgId, invoiceIdParam);
         if (isMounted && data) {
           setRawInvoice(data);
           setFooterNote(data.footer || data.notes || "Thank you for your business.");
@@ -175,7 +175,7 @@ export default function InvoiceBuilderPage() {
     return () => {
       isMounted = false;
     };
-  }, [invoiceIdParam, stateInvoice, getToken]);
+  }, [invoiceIdParam, stateInvoice, getToken, orgId]);
 
 
 

@@ -508,8 +508,8 @@ export default function ClientsPage() {
       const token = await getToken();
       if (!token) throw new Error("Unable to load your Clerk session");
       const [clientData, invoiceData] = await Promise.all([
-        fetchClients(token),
-        fetchAllInvoices(token),
+        fetchClients(token, orgId),
+        fetchAllInvoices(token, orgId),
       ]);
       setClients(clientData);
       setOrganizationInvoices(invoiceData);
@@ -582,7 +582,7 @@ export default function ClientsPage() {
     try {
       const token = await getToken();
       if (!token) throw new Error("Unable to load your Clerk session");
-      const docData = await fetchClientDocuments(token, client.customer_id);
+      const docData = await fetchClientDocuments(token, orgId, client.customer_id);
       setDocuments(docData);
     } catch (err) {
       setError(err.message);
@@ -621,7 +621,7 @@ export default function ClientsPage() {
     try {
       const token = await getToken();
       if (token) {
-        const branding = await fetchCompanyBranding(token);
+        const branding = await fetchCompanyBranding(token, orgId);
         if (branding?.default_template) {
           defaultTmpl = branding.default_template;
         }
@@ -805,8 +805,8 @@ export default function ClientsPage() {
       if (!token) throw new Error("Unable to load your Clerk session");
 
       const savedClient = clientFormMode === "edit" && selectedClient
-        ? await updateClient(token, selectedClient.customer_id, payload)
-        : await createClient(token, payload);
+        ? await updateClient(token, orgId, selectedClient.customer_id, payload)
+        : await createClient(token, orgId, payload);
 
       setError("");
       setMessage(clientFormMode === "edit" ? "Client updated successfully" : "Client created successfully");
@@ -826,8 +826,8 @@ export default function ClientsPage() {
       setWritingOff(true);
       const token = await getToken();
       if (!token) throw new Error("Unable to load session");
-      await writeOffClientInvoices(token, deleteTargetClient.customer_id, "Client archived");
-      await deleteClient(token, deleteTargetClient.customer_id);
+      await writeOffClientInvoices(token, orgId, deleteTargetClient.customer_id, "Client archived");
+      await deleteClient(token, orgId, deleteTargetClient.customer_id);
       setMessage("Invoices written off and client archived successfully");
       setError("");
       closeDeleteConfirm();
@@ -866,7 +866,7 @@ export default function ClientsPage() {
       }
       const token = await getToken();
       if (!token) throw new Error("Unable to load session");
-      await deleteClient(token, deleteTargetClient.customer_id);
+      await deleteClient(token, orgId, deleteTargetClient.customer_id);
       setMessage("Invoices PDF downloaded and client archived successfully");
       setError("");
       closeDeleteConfirm();
@@ -886,7 +886,7 @@ export default function ClientsPage() {
     try {
       const token = await getToken();
       if (!token) throw new Error("Unable to load session");
-      await deleteClient(token, deleteTargetClient.customer_id);
+      await deleteClient(token, orgId, deleteTargetClient.customer_id);
       setMessage("Client archived successfully");
       setError("");
       closeDeleteConfirm();
@@ -904,7 +904,7 @@ export default function ClientsPage() {
     try {
       const token = await getToken();
       if (!token) throw new Error("Unable to load session");
-      await unarchiveClient(token, client.customer_id);
+      await unarchiveClient(token, orgId, client.customer_id);
       setMessage(`Client ${getDisplayName(client)} unarchived successfully`);
       setError("");
       if (selectedClient?.customer_id === client.customer_id) {
@@ -935,8 +935,8 @@ export default function ClientsPage() {
       const token = await getToken();
       if (!token) throw new Error("Unable to load your Clerk session");
 
-      const [invoiceData, docData] = await Promise.all([fetchInvoices(token, client.customer_id),
-      fetchClientDocuments(token, client.customer_id)
+      const [invoiceData, docData] = await Promise.all([fetchInvoices(token, orgId, client.customer_id),
+      fetchClientDocuments(token, orgId, client.customer_id)
       ]);
 
       setInvoices(invoiceData);
@@ -965,7 +965,7 @@ export default function ClientsPage() {
       const token = await getToken();
       if (!token) throw new Error("Unable to load your Clerk session");
 
-      const newDoc = await uploadClientDocument(token, selectedClient.customer_id, formData);
+      const newDoc = await uploadClientDocument(token, orgId, selectedClient.customer_id, formData);
       const nextDocumentCount = documents.length + 1;
       setDocuments((prev) => [newDoc, ...prev]);
       setSelectedClient((prev) => prev
@@ -1008,7 +1008,7 @@ export default function ClientsPage() {
     try {
       const token = await getToken();
       if (!token) throw new Error("Unable to load your Clerk session");
-      await deleteClientDocument(token, selectedClient.customer_id, documentId);
+      await deleteClientDocument(token, orgId, selectedClient.customer_id, documentId);
       const nextDocuments = documents.filter((d) => d.document_id !== documentId);
       const nextDocumentCount = nextDocuments.length;
       setDocuments(nextDocuments);
@@ -1047,7 +1047,7 @@ export default function ClientsPage() {
     try {
       const token = await getToken();
       if (!token) throw new Error("Unable to load your Clerk session");
-      const updatedClient = await updateClientDocumentStatus(token, selectedClient.customer_id, documentStatus);
+      const updatedClient = await updateClientDocumentStatus(token, orgId, selectedClient.customer_id, documentStatus);
       const adjustedClient = {
         ...updatedClient,
         document_count: documents.length,
@@ -1179,10 +1179,10 @@ export default function ClientsPage() {
         }
 
         if (clientPlan.action === "replace_existing" && clientPlan.existingClient) {
-          await deleteClient(token, clientPlan.existingClient.customer_id);
+          await deleteClient(token, orgId, clientPlan.existingClient.customer_id);
         }
 
-        const createdClient = await createClient(token, clientPlan.payload);
+        const createdClient = await createClient(token, orgId, clientPlan.payload);
         clientIdByKey.set(clientPlan.clientKey, createdClient.customer_id);
         createdClientKeys.add(clientPlan.clientKey);
       }
@@ -1203,7 +1203,7 @@ export default function ClientsPage() {
         }
 
         if (invoicePlan.action === "replace_existing" && invoicePlan.existingInvoice) {
-          await voidInvoice(token, invoicePlan.existingInvoice.invoice_id, {
+          await voidInvoice(token, orgId, invoicePlan.existingInvoice.invoice_id, {
             void_reason: "CSV import duplicate replaced existing invoice",
           });
         }
@@ -1213,7 +1213,7 @@ export default function ClientsPage() {
           throw new Error(`Missing imported client for invoice ${invoicePlan.invoiceKey}`);
         }
 
-        await createInvoice(token, {
+        await createInvoice(token, orgId, {
           ...invoicePlan.payload,
           customer_id: customerId,
         });

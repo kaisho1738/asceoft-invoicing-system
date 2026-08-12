@@ -18,7 +18,7 @@ router.get('/', requireAuth(), async (req, res) => {
             return res.status(403).json({ message: 'Select an organization' });
         }
 
-        const invoices = await invoiceService.getInvoices(userId);
+        const invoices = await invoiceService.getInvoices(userId, orgId);
         res.json(invoices);
     } catch (err) {
         console.error('GET /api/invoices error:', err);
@@ -39,7 +39,7 @@ router.get('/:invoiceId', requireAuth(), async (req, res) => {
             return res.status(400).json({ message: 'Invalid invoice id' });
         }
 
-        const invoice = await invoiceService.getInvoiceById(userId, invoiceId);
+        const invoice = await invoiceService.getInvoiceById(userId, invoiceId, orgId);
         res.json(invoice);
     } catch (err) {
         console.error('GET /api/invoices/:invoiceId error:', err);
@@ -55,7 +55,7 @@ router.post('/', requireAuth(), async (req, res) => {
             return res.status(403).json({ message: 'Select an organization' });
         }
 
-        const invoice = await invoiceService.createInvoice(userId, req.body);
+        const invoice = await invoiceService.createInvoice(userId, req.body, orgId);
         res.status(201).json(invoice);
     } catch (err) {
         console.error('POST /api/invoices error:', err);
@@ -71,7 +71,7 @@ router.put('/:invoiceId', requireAuth(), async (req, res) => {
             return res.status(403).json({ message: 'Select an organization' });
         }
 
-        const invoice = await invoiceService.updateInvoice(userId, Number(req.params.invoiceId), req.body);
+        const invoice = await invoiceService.updateInvoice(userId, Number(req.params.invoiceId), req.body, orgId);
         res.json(invoice);
     } catch (err) {
         console.error('PUT /api/invoices/:invoiceId error:', err);
@@ -87,7 +87,7 @@ router.delete('/:invoiceId', requireAuth(), async (req, res) => {
             return res.status(403).json({ message: 'Select an organization' });
         }
 
-        const result = await invoiceService.deleteInvoice(userId, Number(req.params.invoiceId));
+        const result = await invoiceService.deleteInvoice(userId, Number(req.params.invoiceId), orgId);
         res.json(result);
     } catch (err) {
         console.error('DELETE /api/invoices/:invoiceId error:', err);
@@ -108,7 +108,7 @@ router.post('/:invoiceId/void', requireAuth(), async (req, res) => {
             return res.status(400).json({ message: 'Invalid invoice id' });
         }
 
-        const result = await invoiceService.voidInvoice(userId, invoiceId, req.body);
+        const result = await invoiceService.voidInvoice(userId, invoiceId, req.body, orgId);
         res.json(result);
     } catch (err) {
         console.error('POST /api/invoices/:invoiceId/void error:', err);
@@ -129,7 +129,7 @@ router.get('/:invoiceId/reminders', requireAuth(), async (req, res) => {
             return res.status(400).json({ message: 'Invalid invoice id' });
         }
 
-        const reminders = await reminderService.getInvoiceReminders(userId, invoiceId);
+        const reminders = await reminderService.getInvoiceReminders(userId, invoiceId, orgId);
         res.json(reminders);
     } catch (err) {
         console.error('GET /api/invoices/:invoiceId/reminders error:', err);
@@ -150,7 +150,7 @@ router.post('/:invoiceId/reminders', requireAuth(), async (req, res) => {
             return res.status(400).json({ message: 'Invalid invoice id' });
         }
 
-        const reminder = await reminderService.createInvoiceReminder(userId, invoiceId, req.body);
+        const reminder = await reminderService.createInvoiceReminder(userId, invoiceId, req.body, orgId);
         res.status(201).json(reminder);
     } catch (err) {
         console.error('POST /api/invoices/:invoiceId/reminders error:', err);
@@ -171,7 +171,7 @@ router.get('/:invoiceId/replies', requireAuth(), async (req, res) => {
             return res.status(400).json({ message: 'Invalid invoice id' });
         }
 
-        const replies = await replyService.getInvoiceReplies(userId, invoiceId);
+        const replies = await replyService.getInvoiceReplies(userId, invoiceId, orgId);
         res.json(replies);
     } catch (err) {
         console.error('GET /api/invoices/:invoiceId/replies error:', err);
@@ -197,7 +197,7 @@ router.post('/:invoiceId/replies/:replyId/ack', requireAuth(), async (req, res) 
             return res.status(400).json({ message: 'Invalid reply id' });
         }
 
-        const reply = await replyService.acknowledgeReply(userId, replyId);
+        const reply = await replyService.acknowledgeReply(userId, replyId, orgId);
         res.json(reply);
     } catch (err) {
         console.error('POST /api/invoices/:invoiceId/replies/:replyId/ack error:', err);
@@ -218,7 +218,7 @@ router.post('/:invoiceId/send', requireAuth(), async (req, res) => {
             return res.status(400).json({ message: 'Invalid invoice id' });
         }
 
-        const result = await invoiceService.sendInvoice(userId, invoiceId, req.body);
+        const result = await invoiceService.sendInvoice(userId, invoiceId, req.body, orgId);
         res.json(result);
     } catch (err) {
         console.error('POST /api/invoices/:invoiceId/send error:', err);
@@ -245,7 +245,7 @@ router.patch('/:invoiceId/payment-status', requireAuth(), async (req, res) => {
             return res.status(400).json({ message: 'payment_status is required' });
         }
 
-        const result = await invoiceService.updatePaymentStatus(userId, invoiceId, targetStatus, req.body);
+        const result = await invoiceService.updatePaymentStatus(userId, invoiceId, targetStatus, req.body, orgId);
         res.json(result);
     } catch (err) {
         console.error('PATCH /api/invoices/:invoiceId/payment-status error:', err);

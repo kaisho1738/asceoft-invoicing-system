@@ -18,7 +18,7 @@ router.get('/', requireAuth(), async (req, res) => {
             return res.status(403).json({ message: 'Select an organization' });
         }
 
-        const clients = await clientService.getClients(userId);
+        const clients = await clientService.getClients(userId, orgId);
         res.json(clients);
     } catch (err) {
         console.error('GET /api/clients error:', err);
@@ -34,7 +34,7 @@ router.get('/:customerId', requireAuth(), async (req, res) => {
             return res.status(403).json({ message: 'Select an organization' });
         }
 
-        const client = await clientService.getClientById(userId, Number(req.params.customerId));
+        const client = await clientService.getClientById(userId, Number(req.params.customerId), orgId);
         if (!client) {
             return res.status(404).json({ message: 'Client not found' });
         }
@@ -54,7 +54,7 @@ router.post('/', requireAuth(), async (req, res) => {
             return res.status(403).json({ message: 'Select an organization' });
         }
 
-        const client = await clientService.createClient(userId, req.body);
+        const client = await clientService.createClient(userId, req.body, orgId);
         if (!client) {
             return res.status(400).json({ message: 'Failed to create client' });
         }
@@ -75,7 +75,7 @@ router.put('/:customerId', requireAuth(), async (req, res) => {
 
         //extract customer id from URL
         const customerId = Number(req.params.customerId);
-        const updatedClient = await clientService.updateClient(userId, customerId, req.body);
+        const updatedClient = await clientService.updateClient(userId, customerId, req.body, orgId);
         res.json(updatedClient);
     } catch (err) {
         console.error('PUT /api/clients/:customerId error:', err);
@@ -95,7 +95,8 @@ router.patch('/:customerId/document-status', requireAuth(), async (req, res) => 
         const updatedClient = await clientService.updateClientDocumentStatus(
             userId,
             customerId,
-            req.body.document_status
+            req.body.document_status,
+            orgId
         );
         res.json(updatedClient);
     } catch (err) {
@@ -113,7 +114,7 @@ router.delete('/:customerId', requireAuth(), async (req, res) => {
         }
 
         const customerId = Number(req.params.customerId);
-        const toDelete = await clientService.deleteClient(userId, customerId);
+        const toDelete = await clientService.deleteClient(userId, customerId, orgId);
         res.json(toDelete);
     } catch (err) {
         console.error('DELETE /api/clients/:customerId error:', err);
@@ -130,7 +131,7 @@ router.post('/:customerId/unarchive', requireAuth(), async (req, res) => {
         }
 
         const customerId = Number(req.params.customerId);
-        const restoredClient = await clientService.unarchiveClient(userId, customerId);
+        const restoredClient = await clientService.unarchiveClient(userId, customerId, orgId);
         res.json(restoredClient);
     } catch (err) {
         console.error('POST /api/clients/:customerId/unarchive error:', err);
@@ -146,7 +147,7 @@ router.get('/:customerId/invoices', requireAuth(), async (req, res) => {
             return res.status(403).json({ message: 'Select an organization' });
         }
 
-        const invoices = await invoiceService.getClientInvoices(userId, Number(req.params.customerId));
+        const invoices = await invoiceService.getClientInvoices(userId, Number(req.params.customerId), orgId);
         res.json(invoices);
     } catch (err) {
         console.error('GET /api/clients/:customerId/invoices error:', err);
@@ -164,7 +165,7 @@ router.post('/:customerId/write-off-invoices', requireAuth(), async (req, res) =
 
         const customerId = Number(req.params.customerId);
         const reason = req.body.reason || 'Client archived';
-        const writtenOff = await invoiceService.writeOffClientInvoices(userId, customerId, reason);
+        const writtenOff = await invoiceService.writeOffClientInvoices(userId, customerId, reason, orgId);
         res.json(writtenOff);
     } catch (err) {
         console.error('POST /api/clients/:customerId/write-off-invoices error:', err);
@@ -180,7 +181,8 @@ router.get('/:customerId/documents', requireAuth(), async (req, res) => {
 
         const docs = await clientDocumentService.getClientDocuments(
             userId,
-            Number(req.params.customerId)
+            Number(req.params.customerId),
+            orgId
         );
         res.json(docs);
     } catch (err) {
@@ -201,7 +203,8 @@ router.post('/:customerId/documents', requireAuth(), upload.single('file'), asyn
             userId,
             Number(req.params.customerId),
             req.file,
-            req.body.document_type
+            req.body.document_type,
+            orgId
         );
         res.status(201).json(doc);
     } catch (err) {
@@ -219,7 +222,8 @@ router.delete('/:customerId/documents/:documentId', requireAuth(), async (req, r
         const result = await clientDocumentService.deleteDocument(
             userId,
             Number(req.params.customerId),
-            Number(req.params.documentId)
+            Number(req.params.documentId),
+            orgId
         );
         res.json(result);
     } catch (err) {
