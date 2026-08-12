@@ -110,17 +110,6 @@ function containsQuote(text) {
     return /wrote\s*:/i.test(text) || /^\s*>/m.test(text);
 }
 
-/**
- * Extract only the user's actual reply text, stripping quoted/forwarded
- * portions of the original email (e.g. "On ..., ... wrote:" blocks and ">"
- * quoted lines).
- *
- * When the email has an HTML body (typical Gmail), the region above the
- * quoted block is exactly what the client typed, so it is authoritative.
- * An image-only reply (no message) leaves that region empty, so the snippet
- * is empty instead of leaking the quoted original from the plain-text part.
- * Plain-text-only replies fall back to email-reply-parser.
- */
 export function extractVisibleReplyText(parsed) {
     if (parsed.html) {
         return stripHtmlToText(cutBeforeQuote(parsed.html));
