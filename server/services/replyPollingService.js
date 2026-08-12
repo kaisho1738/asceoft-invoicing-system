@@ -4,6 +4,7 @@ import EmailReplyParser from 'email-reply-parser';
 import supabase from '../supabase.js';
 import * as invoiceRepo from '../repositories/invoiceRepository.js';
 import * as replyRepo from '../repositories/replyRepository.js';
+import { saveReplyImages } from './replyAttachmentService.js';
 
 const POLL_INTERVAL_MS = 60 * 1000;
 const SNIPPET_MAX_LENGTH = 280;
@@ -66,15 +67,71 @@ export function matchReminder(parsed, lookup) {
     return null;
 }
 
+const QUOTE_MARKERS = [
+    '<div class="gmail_quote"',
+    '<blockquote',
+    'class="yahoo_quoted',
+];
+
+const QUOTE_HEADER_RE = /on\s+\w{3,9},?\s+\d{1,2}[\s\S]{0,80}?wrote:\s*$/im;
+
+function cutBeforeQuote(html) {
+    const lower = html.toLowerCase();
+    let cut = html.length;
+    for (const marker of QUOTE_MARKERS) {
+        const idx = lower.indexOf(marker);
+        if (idx !== -1 && idx < cut) cut = idx;
+    }
+    // Fallback for text/textAsHtml: cut at a textual "On ... wrote:" header
+    const headerMatch = lower.match(QUOTE_HEADER_RE);
+    if (headerMatch && headerMatch.index !== undefined && headerMatch.index < cut) {
+        cut = headerMatch.index;
+    }
+    return html.slice(0, cut);
+}
+
+function stripHtmlToText(html) {
+    return String(html)
+        .replace(/<script[\s\S]*?<\/script>/gi, '')
+        .replace(/<style[\s\S]*?<\/style>/gi, '')
+        .replace(/<(br|\/p|\/div|\/li|\/tr)>/gi, '\n')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&amp;/gi, '&')
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&#39;/g, "'")
+        .replace(/&quot;/gi, '"')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function containsQuote(text) {
+    return /wrote\s*:/i.test(text) || /^\s*>/m.test(text);
+}
+
 /**
  * Extract only the user's actual reply text, stripping quoted/forwarded
  * portions of the original email (e.g. "On ..., ... wrote:" blocks and ">"
- * quoted lines). Falls back to the full text if nothing visible remains.
+ * quoted lines).
+ *
+ * When the email has an HTML body (typical Gmail), the region above the
+ * quoted block is exactly what the client typed, so it is authoritative.
+ * An image-only reply (no message) leaves that region empty, so the snippet
+ * is empty instead of leaking the quoted original from the plain-text part.
+ * Plain-text-only replies fall back to email-reply-parser.
  */
 export function extractVisibleReplyText(parsed) {
-    const text = parsed.text || parsed.textAsHtml || '';
-    const visible = emailReplyParser.parseReply(String(text)).trim();
-    return visible || String(text).trim();
+    if (parsed.html) {
+        return stripHtmlToText(cutBeforeQuote(parsed.html));
+    }
+
+    const text = parsed.text || '';
+    if (text) {
+        const visible = emailReplyParser.parseReply(String(text)).trim();
+        if (visible && !containsQuote(visible)) return visible;
+    }
+    return '';
 }
 
 function buildSnippet(parsed) {
@@ -124,6 +181,17 @@ async function handleMatchedReply(parsed, reminderId) {
 
     if (reply) {
         console.log(`[ReplyPoller] Stored reply for reminder ${reminderId} from ${reply.from_email || 'unknown'}`);
+
+        try {
+            await saveReplyImages({
+                companyId: invoice.company_id,
+                reminderId,
+                replyId: reply.reply_id,
+                parsed,
+            });
+        } catch (imgErr) {
+            console.error(`[ReplyPoller] Failed to save reply images for reply ${reply.reply_id}:`, imgErr.message || imgErr);
+        }
     } else {
         console.log(`[ReplyPoller] Duplicate reply for reminder ${reminderId}; email_message_id already stored.`);
     }

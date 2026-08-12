@@ -10,7 +10,14 @@ const REPLY_SELECT = `
   subject,
   snippet,
   is_read,
-  created_at
+  created_at,
+  reply_attachments (
+    attachment_id,
+    file_name,
+    mime_type,
+    file_url,
+    size
+  )
 `;
 
 export async function findByReminderIds(reminderIds) {

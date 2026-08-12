@@ -20,6 +20,13 @@ export function serializeReply(reply) {
         snippet: reply.snippet,
         is_read: reply.is_read,
         created_at: reply.created_at,
+        attachments: (reply.reply_attachments || []).map((a) => ({
+            attachment_id: a.attachment_id,
+            file_name: a.file_name,
+            mime_type: a.mime_type,
+            file_url: a.file_url,
+            size: a.size,
+        })),
     };
 }
 

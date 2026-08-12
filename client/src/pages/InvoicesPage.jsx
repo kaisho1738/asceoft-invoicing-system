@@ -2457,6 +2457,22 @@ export default function InvoicesPage() {
                           {reply.snippet && (
                             <div className="notification-snippet">{reply.snippet}</div>
                           )}
+                          {reply.attachments && reply.attachments.length > 0 && (
+                            <div className="notification-attachments">
+                              {reply.attachments.map((att) => (
+                                <a
+                                  key={att.attachment_id}
+                                  className="notification-thumb"
+                                  href={att.file_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  title={att.file_name}
+                                >
+                                  <img src={att.file_url} alt={att.file_name} loading="lazy" />
+                                </a>
+                              ))}
+                            </div>
+                          )}
                           <div className="notification-meta">
                             {formatReplySource(reply.reply_type)} · {formatReminderTimestamp(reply)} · {reply.from_email}
                           </div>
