@@ -7,9 +7,114 @@ import {
     removeCompanyLogo,
     updateDefaultTemplate,
     fetchCompanyProfile,
-    updateCompanyProfile
+    updateCompanyProfile,
+    fetchClients,
+    fetchAllInvoices,
 } from "../api";
 import { TEMPLATES, TemplateCard } from "../components/templates/InvoiceTemplates";
+
+function escapeCsvCell(value) {
+    const raw = value === null || value === undefined ? "" : String(value);
+    if (/[",\n]/.test(raw)) {
+        return `"${raw.replace(/"/g, '""')}"`;
+    }
+    return raw;
+}
+
+function downloadCsv(filename, rows) {
+    const csvContent = rows
+        .map((row) => row.map((cell) => escapeCsvCell(cell)).join(","))
+        .join("\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+}
+
+function buildClientExportRows(clients) {
+    const header = [
+        "Customer ID",
+        "Display Name",
+        "Client Type",
+        "Status",
+        "TIN",
+        "Email",
+        "Address",
+        "Primary Contact",
+        "Primary Contact Email",
+        "Created At",
+        "Updated At",
+    ];
+
+    const rows = (Array.isArray(clients) ? clients : []).map((client) => {
+        const primaryContact = client.contact_persons?.find((person) => person.is_primary) || client.contact_persons?.[0] || {};
+        const displayName = client.display_name || client.company_name || [client.first_name, client.last_name].filter(Boolean).join(" ") || "";
+        const clientType = client.client_type || (client.company_name ? "corporate" : "individual");
+        const status = client.deleted_at ? "Archived" : client.status || "Active";
+
+        return [
+            client.customer_id ?? "",
+            displayName,
+            clientType,
+            status,
+            client.tin || client.billing_info?.tin || "",
+            client.email || client.billing_info?.email || "",
+            client.address || client.billing_address || client.billing_info?.billing_address || "",
+            `${primaryContact.first_name || ""} ${primaryContact.last_name || ""}`.trim(),
+            primaryContact.email || "",
+            client.created_at || "",
+            client.updated_at || "",
+        ];
+    });
+
+    return [header, ...rows];
+}
+
+function buildInvoiceExportRows(invoices) {
+    const header = [
+        "Invoice ID",
+        "Invoice Number",
+        "Client ID",
+        "Client Name",
+        "Invoice Date",
+        "Due Date",
+        "Status",
+        "Payment Status",
+        "Total Amount",
+        "Currency",
+        "Created At",
+        "Updated At",
+    ];
+
+    const rows = (Array.isArray(invoices) ? invoices : []).map((invoice) => {
+        const displayName = invoice.client?.display_name || invoice.customer_name || invoice.client_name || "";
+        const invoiceId = invoice.invoice_id ?? invoice.id ?? "";
+        const invoiceNumber = invoice.invoice_number || invoice.number || (invoiceId ? `INV-${String(invoiceId).padStart(4, "0")}` : "");
+
+        return [
+            invoiceId,
+            invoiceNumber,
+            invoice.client_id ?? invoice.customer_id ?? "",
+            displayName,
+            invoice.invoice_date || invoice.date || "",
+            invoice.due_date || "",
+            invoice.status || invoice.invoice_status || "",
+            invoice.payment_status || "",
+            Number(invoice.total_amount ?? 0).toFixed(2),
+            invoice.currency || "PHP",
+            invoice.created_at || "",
+            invoice.updated_at || "",
+        ];
+    });
+
+    return [header, ...rows];
+}
 
 const MANAGEMENT_TABS = [
     { id: "branding", label: "Branding", icon: "ti-palette" },
@@ -276,6 +381,7 @@ function CompanyDetailsTab() {
     const [tin, setTin] = useState("");
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const [exporting, setExporting] = useState(null);
     const [feedback, setFeedback] = useState({ error: "", message: "" });
 
     useEffect(() => {
@@ -330,6 +436,32 @@ function CompanyDetailsTab() {
             setFeedback({ error: err.message, message: "" });
         } finally {
             setSaving(false);
+        }
+    };
+
+    const handleExport = async (type) => {
+        try {
+            setExporting(type);
+            setFeedback({ error: "", message: "" });
+            const token = await getToken();
+
+            const data = type === "clients"
+                ? await fetchClients(token, orgId)
+                : await fetchAllInvoices(token, orgId);
+
+            const rows = type === "clients" ? buildClientExportRows(data) : buildInvoiceExportRows(data);
+            const fileName = `${type}-${new Date().toISOString().slice(0, 10)}.csv`;
+
+            downloadCsv(fileName, rows);
+            setFeedback({
+                error: "",
+                message: `${type === "clients" ? "Clients" : "Invoices"} CSV exported successfully.`
+            });
+        } catch (err) {
+            console.error(`Failed to export ${type}:`, err);
+            setFeedback({ error: err.message, message: "" });
+        } finally {
+            setExporting(null);
         }
     };
 
@@ -408,6 +540,39 @@ function CompanyDetailsTab() {
                         <i className={`ti ${saving ? "ti-loader-2 spin" : "ti-device-floppy"}`} />
                         {saving ? "Saving Changes..." : "Save Changes"}
                     </button>
+                </div>
+
+                <div className="branding-section" style={{ marginTop: 20, display: "flex", flexDirection: "column", gap: 16 }}>
+                    <div className="branding-section-header">
+                        <div>
+                            <div className="branding-section-title">Data Export</div>
+                            <div className="branding-section-desc">
+                                Download your current clients or invoices as a CSV file for reporting or backup.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                        <button
+                            type="button"
+                            className="ib-btn ib-btn-primary"
+                            onClick={() => handleExport("clients")}
+                            disabled={exporting !== null}
+                        >
+                            <i className={`ti ${exporting === "clients" ? "ti-loader-2 spin" : "ti-file-export"}`} />
+                            {exporting === "clients" ? "Exporting clients..." : "Export Clients CSV"}
+                        </button>
+
+                        <button
+                            type="button"
+                            className="ib-btn ib-btn-ghost"
+                            onClick={() => handleExport("invoices")}
+                            disabled={exporting !== null}
+                        >
+                            <i className={`ti ${exporting === "invoices" ? "ti-loader-2 spin" : "ti-file-export"}`} />
+                            {exporting === "invoices" ? "Exporting invoices..." : "Export Invoices CSV"}
+                        </button>
+                    </div>
                 </div>
             </form>
         </div>
