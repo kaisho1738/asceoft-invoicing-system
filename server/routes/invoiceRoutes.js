@@ -3,6 +3,7 @@ import { getAuth, requireAuth } from '../auth.js';
 import * as invoiceService from '../services/invoiceService.js';
 import * as reminderService from '../services/reminderService.js';
 import * as replyService from '../services/replyService.js';
+import * as replyAttachmentService from '../services/replyAttachmentService.js';
 
 
 //Manages only HTTP requests and responses for invoice ops. Serves as a caller to the invoiceService functions.
@@ -201,6 +202,36 @@ router.post('/:invoiceId/replies/:replyId/ack', requireAuth(), async (req, res) 
         res.json(reply);
     } catch (err) {
         console.error('POST /api/invoices/:invoiceId/replies/:replyId/ack error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
+// DELETE /api/invoices/:invoiceId/replies/:replyId/attachments/:attachmentId  (admin only)
+router.delete('/:invoiceId/replies/:replyId/attachments/:attachmentId', requireAuth(), async (req, res) => {
+    try {
+        const auth = getAuth(req);
+        const { userId, orgId } = auth;
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const invoiceId = Number(req.params.invoiceId);
+        const replyId = Number(req.params.replyId);
+        const attachmentId = Number(req.params.attachmentId);
+        if (Number.isNaN(invoiceId) || Number.isNaN(replyId) || Number.isNaN(attachmentId)) {
+            return res.status(400).json({ message: 'Invalid id in URL' });
+        }
+
+        const orgRole = auth.orgRole || auth.sessionClaims?.orgRole;
+        const result = await replyAttachmentService.deleteReplyAttachment(
+            userId,
+            attachmentId,
+            orgId,
+            orgRole,
+        );
+        res.json(result);
+    } catch (err) {
+        console.error('DELETE /api/invoices/:invoiceId/replies/:replyId/attachments/:attachmentId error:', err);
         res.status(err.statusCode || 500).json({ message: err.message });
     }
 });

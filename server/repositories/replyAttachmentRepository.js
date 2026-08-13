@@ -45,3 +45,36 @@ export async function findByReplyIds(replyIds) {
   if (error) throw error;
   return data || [];
 }
+
+export async function findById(attachmentId) {
+  const { data, error } = await supabase
+    .from('reply_attachments')
+    .select(`
+      attachment_id,
+      reply_id,
+      file_name,
+      mime_type,
+      file_url,
+      size,
+      created_at,
+      replies (
+        reply_id,
+        company_id
+      )
+    `)
+    .eq('attachment_id', attachmentId)
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+export async function remove(attachmentId) {
+  const { error } = await supabase
+    .from('reply_attachments')
+    .delete()
+    .eq('attachment_id', attachmentId);
+
+  if (error) throw error;
+  return { attachment_id: attachmentId };
+}

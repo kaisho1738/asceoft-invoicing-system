@@ -222,6 +222,17 @@ export async function acknowledgeNotification(token, orgId, invoiceId, replyId) 
   return handleResponse(response);
 }
 
+export async function deleteReplyAttachment(token, orgId, invoiceId, replyId, attachmentId) {
+  const response = await fetch(
+    `${API_BASE}/invoices/${invoiceId}/replies/${replyId}/attachments/${attachmentId}`,
+    {
+      method: 'DELETE',
+      headers: getHeaders(token, orgId)
+    }
+  );
+  return handleResponse(response);
+}
+
 export async function fetchCompanyBranding(token, orgId) {
   const response = await fetch(`${API_BASE}/company`, {
     headers: getHeaders(token, orgId)

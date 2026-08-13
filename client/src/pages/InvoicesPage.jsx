@@ -12,6 +12,7 @@ import {
   createInvoiceReminder,
   fetchInvoiceNotifications,
   acknowledgeNotification,
+  deleteReplyAttachment,
 } from "../api";
 import AppShell from "../components/AppShell";
 import {
@@ -329,6 +330,8 @@ export default function InvoicesPage() {
   const [notificationsHistory, setNotificationsHistory] = useState([]);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [acknowledgingReplyId, setAcknowledgingReplyId] = useState("");
+  const [deletingAttachmentId, setDeletingAttachmentId] = useState("");
+  const [confirmDeleteAttachmentId, setConfirmDeleteAttachmentId] = useState(null);
   const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
   const [pdfPreviewInvoice, setPdfPreviewInvoice] = useState(null);
   const [pdfLoadingId, setPdfLoadingId] = useState(null);
@@ -895,6 +898,8 @@ export default function InvoicesPage() {
     setNotificationsHistory([]);
     setNotificationsLoading(false);
     setAcknowledgingReplyId("");
+    setDeletingAttachmentId("");
+    setConfirmDeleteAttachmentId(null);
   }
 
   async function openReminderMenu(invoice, event) {
@@ -996,6 +1001,55 @@ export default function InvoicesPage() {
       setError(err.message);
     } finally {
       setAcknowledgingReplyId("");
+    }
+  }
+
+  async function handleDeleteAttachment(reply, attachment) {
+    // First click arms the confirm state; a second click deletes.
+    if (confirmDeleteAttachmentId !== attachment.attachment_id) {
+      setConfirmDeleteAttachmentId(attachment.attachment_id);
+      setTimeout(() => {
+        setConfirmDeleteAttachmentId((current) =>
+          current === attachment.attachment_id ? null : current,
+        );
+      }, 3000);
+      return;
+    }
+
+    setConfirmDeleteAttachmentId(null);
+    if (!reminderInvoice) return;
+
+    try {
+      setDeletingAttachmentId(attachment.attachment_id);
+      const token = await getToken();
+      if (!token) throw new Error("Unable to load Clerk token");
+
+      await deleteReplyAttachment(
+        token,
+        orgId,
+        reply.invoice_id,
+        reply.reply_id,
+        attachment.attachment_id,
+      );
+
+      setNotificationsHistory((prev) =>
+        prev.map((n) =>
+          n.reply_id === reply.reply_id
+            ? {
+                ...n,
+                attachments: n.attachments.filter(
+                  (a) => a.attachment_id !== attachment.attachment_id,
+                ),
+              }
+            : n,
+        ),
+      );
+      setMessage("Attachment deleted");
+      setError("");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDeletingAttachmentId("");
     }
   }
 
@@ -2460,16 +2514,42 @@ export default function InvoicesPage() {
                           {reply.attachments && reply.attachments.length > 0 && (
                             <div className="notification-attachments">
                               {reply.attachments.map((att) => (
-                                <a
-                                  key={att.attachment_id}
-                                  className="notification-thumb"
-                                  href={att.file_url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  title={att.file_name}
-                                >
-                                  <img src={att.file_url} alt={att.file_name} loading="lazy" />
-                                </a>
+                                <div key={att.attachment_id} className="notification-thumb-wrap">
+                                  <a
+                                    className="notification-thumb"
+                                    href={att.file_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    title={att.file_name}
+                                  >
+                                    <img src={att.file_url} alt={att.file_name} loading="lazy" />
+                                  </a>
+                                  <Show when={(has) => has({ role: "org:admin" })}>
+                                    <button
+                                      type="button"
+                                      className={`notification-thumb-delete${
+                                        confirmDeleteAttachmentId === att.attachment_id ? " confirm" : ""
+                                      }`}
+                                      title={
+                                        confirmDeleteAttachmentId === att.attachment_id
+                                          ? "Click again to delete this attachment"
+                                          : "Delete attachment"
+                                      }
+                                      disabled={deletingAttachmentId === att.attachment_id}
+                                      onClick={(e) => {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        handleDeleteAttachment(reply, att);
+                                      }}
+                                    >
+                                      {deletingAttachmentId === att.attachment_id ? (
+                                        <i className="ti ti-loader" />
+                                      ) : (
+                                        <i className="ti ti-trash" />
+                                      )}
+                                    </button>
+                                  </Show>
+                                </div>
                               ))}
                             </div>
                           )}
