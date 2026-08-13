@@ -152,6 +152,13 @@ export async function sendReminderEmail(invoice, companyId, reminder) {
 
 export async function createInvoiceReminder(userId, invoiceId, body, orgId) {
     const { invoice, companyId } = await getInvoiceForCompany(userId, invoiceId, orgId);
+    if (invoice.invoice_status === 'not sent') {
+        throw Object.assign(
+            new Error('Send the invoice through the invoice builder before sending reminders'),
+            { statusCode: 400 }
+        );
+    }
+
     const reminderPayload = normalizeReminderPayload(body, invoice);
     const reminder = await reminderRepo.create(reminderPayload);
     const serialized = serializeReminder(reminder);

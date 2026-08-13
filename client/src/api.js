@@ -146,13 +146,14 @@ export async function voidInvoice(token, orgId, invoiceId, voidData) {
   return handleResponse(response);
 }
 
-export async function updateInvoicePaymentStatus(token, orgId, invoiceId, paymentStatus, message) {
+export async function updateInvoicePaymentStatus(token, orgId, invoiceId, paymentStatus, message, paymentData) {
   const response = await fetch(`${API_BASE}/invoices/${invoiceId}/payment-status`, {
     method: 'PATCH',
     headers: getHeaders(token, orgId, true),
     body: JSON.stringify({
       payment_status: paymentStatus,
-      ...(message ? { message } : {})
+      ...(message ? { message } : {}),
+      ...(paymentData && Object.keys(paymentData).length > 0 ? { payment: paymentData } : {})
     })
   });
   return handleResponse(response);

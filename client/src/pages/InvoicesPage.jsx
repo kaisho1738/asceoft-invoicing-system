@@ -310,6 +310,11 @@ function canVoidInvoice(invoice) {
   return ["unpaid", "not sent"].includes(getInvoiceStatus(invoice));
 }
 
+function canSendReminder(invoice) {
+  const status = getInvoiceStatus(invoice);
+  return status !== "not sent" && status !== "voided" && status !== "written off";
+}
+
 export default function InvoicesPage() {
   const { isSignedIn, orgId, orgSlug, getToken } = useAuth();
   const navigate = useNavigate();
@@ -343,7 +348,6 @@ export default function InvoicesPage() {
   const [invoiceDate, setInvoiceDate] = useState(todayISO());
   const [dueDate, setDueDate] = useState(addDaysISO(30));
   const [lineItems, setLineItems] = useState([createLineItem()]);
-  const [sendReminderImmediately, setSendReminderImmediately] = useState(false);
   const [voidReason, setVoidReason] = useState("");
   const [voidActionLoading, setVoidActionLoading] = useState(false);
 
@@ -353,6 +357,12 @@ export default function InvoicesPage() {
   const [verifyTargetStatus, setVerifyTargetStatus] = useState("");
   const [verifyMessage, setVerifyMessage] = useState("");
   const [verifyLoading, setVerifyLoading] = useState(false);
+  const [verifyPaymentDate, setVerifyPaymentDate] = useState(todayISO());
+  const [verifyPaymentMethod, setVerifyPaymentMethod] = useState("");
+  const [verifyAmountPaid, setVerifyAmountPaid] = useState("");
+  const [verifyReferenceNumber, setVerifyReferenceNumber] = useState("");
+  const [verifyProofUrl, setVerifyProofUrl] = useState("");
+  const [verifyReplyImages, setVerifyReplyImages] = useState([]);
 
   // Details Modal States
   const [selectedInvoice, setSelectedInvoice] = useState(null);
@@ -362,13 +372,13 @@ export default function InvoicesPage() {
   const [paymentStatusLoading, setPaymentStatusLoading] = useState(false);
   const refreshMessageTimer = useRef(null);
 
-  async function handleUpdatePaymentStatus(invoiceId, targetPaymentStatus, message) {
+  async function handleUpdatePaymentStatus(invoiceId, targetPaymentStatus, message, paymentData) {
     if (!invoiceId || paymentStatusLoading) return false;
     try {
       setPaymentStatusLoading(true);
       setError("");
       const token = await getToken();
-      const updatedInvoice = await updateInvoicePaymentStatus(token, orgId, invoiceId, targetPaymentStatus, message);
+      const updatedInvoice = await updateInvoicePaymentStatus(token, orgId, invoiceId, targetPaymentStatus, message, paymentData);
 
       setInvoices((prev) =>
         prev.map((inv) => (inv.invoice_id === invoiceId ? updatedInvoice : inv))
@@ -612,7 +622,6 @@ export default function InvoicesPage() {
     setLineItems([createLineItem()]);
     setInvoiceStatus("not sent");
     setEditingInvoiceId(null);
-    setSendReminderImmediately(false);
     setVoidReason("");
   }
 
@@ -837,7 +846,6 @@ export default function InvoicesPage() {
         total_amount: total,
         invoice_status: editingInvoiceId ? invoiceStatus : getEffectiveInvoiceStatus("not sent"),
         items: validItems,
-        send_reminder_immediately: !editingInvoiceId && sendReminderImmediately,
       };
 
       let targetInvoice = null;
@@ -903,7 +911,7 @@ export default function InvoicesPage() {
   }
 
   async function openReminderMenu(invoice, event) {
-    if (!invoice || invoice.status === "voided" || invoice.status === "written off") return;
+    if (!invoice || !canSendReminder(invoice)) return;
     const triggerRect = event.currentTarget.getBoundingClientRect();
     const menuWidth = 420;
     const menuMaxHeight = 520;
@@ -1072,7 +1080,6 @@ export default function InvoicesPage() {
     setDueDate(invoice.due_date);
     setInvoiceStatus(invoice.status);
     setEditingInvoiceId(invoice.invoice_id);
-    setSendReminderImmediately(false);
     setVoidReason(invoice.void_reason || "");
 
     const itemsCopy = (invoice.items || []).map(cloneLineItemForEdit);
@@ -1148,12 +1155,36 @@ export default function InvoicesPage() {
     }
   }
 
+  async function loadVerifyReplyImages(invoiceId) {
+    try {
+      const token = await getToken();
+      const notifications = await fetchInvoiceNotifications(token, orgId, invoiceId);
+      const images = (notifications || [])
+        .flatMap((n) => n.attachments || [])
+        .filter((a) => String(a.mime_type || "").startsWith("image/"));
+      setVerifyReplyImages(images);
+    } catch (err) {
+      console.error("Failed to load reply images for proof of payment:", err);
+      setVerifyReplyImages([]);
+    }
+  }
+
   function openVerifyModal(invoice, targetStatus) {
     setVerifyInvoice(invoice);
     setVerifyTargetStatus(targetStatus);
     setVerifyMessage("");
+    setVerifyPaymentDate(todayISO());
+    setVerifyPaymentMethod("");
+    setVerifyAmountPaid(invoice?.total_amount != null ? String(invoice.total_amount) : "");
+    setVerifyReferenceNumber("");
+    setVerifyProofUrl("");
+    setVerifyReplyImages([]);
     setVerifyModalOpen(true);
     setError("");
+
+    if (targetStatus === "approved") {
+      loadVerifyReplyImages(invoice.invoice_id);
+    }
   }
 
   function closeVerifyModal() {
@@ -1161,6 +1192,12 @@ export default function InvoicesPage() {
     setVerifyInvoice(null);
     setVerifyTargetStatus("");
     setVerifyMessage("");
+    setVerifyPaymentDate(todayISO());
+    setVerifyPaymentMethod("");
+    setVerifyAmountPaid("");
+    setVerifyReferenceNumber("");
+    setVerifyProofUrl("");
+    setVerifyReplyImages([]);
     setVerifyLoading(false);
   }
 
@@ -1170,8 +1207,33 @@ export default function InvoicesPage() {
       setError("Add a rejection message before sending");
       return;
     }
+    if (verifyTargetStatus === "approved") {
+      if (!String(verifyPaymentMethod || "").trim()) {
+        setError("Select a payment method");
+        return;
+      }
+      const amount = Number(verifyAmountPaid);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        setError("Enter a valid amount paid");
+        return;
+      }
+      if (!String(verifyReferenceNumber || "").trim()) {
+        setError("Enter a reference number");
+        return;
+      }
+    }
     setVerifyLoading(true);
-    const success = await handleUpdatePaymentStatus(verifyInvoice.invoice_id, verifyTargetStatus, verifyMessage);
+    const paymentData =
+      verifyTargetStatus === "approved"
+        ? {
+            payment_date: verifyPaymentDate,
+            payment_method: verifyPaymentMethod,
+            amount_paid: verifyAmountPaid,
+            reference_number: String(verifyReferenceNumber || "").trim(),
+            proof_of_payment_url: verifyProofUrl || null,
+          }
+        : null;
+    const success = await handleUpdatePaymentStatus(verifyInvoice.invoice_id, verifyTargetStatus, verifyMessage, paymentData);
     setVerifyLoading(false);
     if (success) closeVerifyModal();
   }
@@ -1353,8 +1415,8 @@ export default function InvoicesPage() {
                                 <button
                                   type="button"
                                   className="action-btn"
-                                  title="Send Manual Reminder"
-                                  disabled={invoice.status === "voided" || invoice.status === "written off"}
+                                  title={canSendReminder(invoice) ? "Send Manual Reminder" : "Send the invoice through the invoice builder first"}
+                                  disabled={!canSendReminder(invoice)}
                                   onClick={(e) => {
                                     stopPropagation(e);
                                     openReminderMenu(invoice, e);
@@ -1757,8 +1819,8 @@ export default function InvoicesPage() {
                   <button
                     type="button"
                     className="btn btn-ghost"
-                    title="Open Reminder Menu"
-                    disabled={selectedInvoice.status === "voided" || selectedInvoice.status === "written off"}
+                    title={canSendReminder(selectedInvoice) ? "Open Reminder Menu" : "Send the invoice through the invoice builder first"}
+                    disabled={!canSendReminder(selectedInvoice)}
                     onClick={(e) => {
                       openReminderMenu(selectedInvoice, e);
                     }}
@@ -2019,8 +2081,87 @@ export default function InvoicesPage() {
                 </div>
 
                 {verifyTargetStatus === "approved" ? (
-                  <div className="plan-hint">
-                    An email confirming the payment will be sent to the client.
+                  <div style={{ display: "grid", gap: "14px" }}>
+                    <div className="plan-hint" style={{ marginBottom: 0 }}>
+                      Record the payment details below. An email confirming the payment will be sent to the client.
+                    </div>
+                    <div className="form-row">
+                      <div className="form-group">
+                        <label htmlFor="verify_payment_date">Payment date</label>
+                        <input
+                          id="verify_payment_date"
+                          type="date"
+                          value={verifyPaymentDate}
+                          onChange={(e) => setVerifyPaymentDate(e.target.value)}
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label htmlFor="verify_payment_method">Payment method</label>
+                        <select
+                          id="verify_payment_method"
+                          value={verifyPaymentMethod}
+                          onChange={(e) => setVerifyPaymentMethod(e.target.value)}
+                        >
+                          <option value="">Select method</option>
+                          <option value="cash">Cash</option>
+                          <option value="gcash">GCash</option>
+                          <option value="bank_transfer">Bank Transfer</option>
+                          <option value="card">Card</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="form-row">
+                      <div className="form-group">
+                        <label htmlFor="verify_amount_paid">Amount paid</label>
+                        <input
+                          id="verify_amount_paid"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={verifyAmountPaid}
+                          onChange={(e) => setVerifyAmountPaid(e.target.value)}
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label htmlFor="verify_reference_number">Reference number</label>
+                        <input
+                          id="verify_reference_number"
+                          type="text"
+                          value={verifyReferenceNumber}
+                          onChange={(e) => setVerifyReferenceNumber(e.target.value)}
+                          placeholder="e.g. OR-2026-0001"
+                        />
+                      </div>
+                    </div>
+                    <div className="form-group">
+                      <label htmlFor="verify_proof_of_payment">Proof of payment (optional)</label>
+                      <select
+                        id="verify_proof_of_payment"
+                        value={verifyProofUrl}
+                        onChange={(e) => setVerifyProofUrl(e.target.value)}
+                      >
+                        <option value="">None — no proof selected</option>
+                        {verifyReplyImages.map((att, idx) => (
+                          <option key={att.attachment_id || idx} value={att.file_url}>
+                            {att.file_name || `Reply image ${idx + 1}`}
+                          </option>
+                        ))}
+                      </select>
+                      {verifyReplyImages.length === 0 && (
+                        <div style={{ fontSize: "12px", color: "var(--color-text-tertiary)", marginTop: "4px" }}>
+                          No images from client replies available for this invoice.
+                        </div>
+                      )}
+                      {verifyProofUrl && (
+                        <div style={{ marginTop: "8px" }}>
+                          <img
+                            src={verifyProofUrl}
+                            alt="Proof of payment preview"
+                            style={{ maxWidth: "100%", maxHeight: "140px", borderRadius: "6px", border: "1px solid var(--color-border)" }}
+                          />
+                        </div>
+                      )}
+                    </div>
                   </div>
                 ) : (
                   <div className="form-group">
@@ -2339,19 +2480,6 @@ export default function InvoicesPage() {
                       disabled={editingInvoiceId && !canEditSelectedInvoice}
                     />
                   </div>
-
-                  {!editingInvoiceId && (
-                    <div className="form-group" style={{ display: "flex", alignItems: "end" }}>
-                      <label style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: 0 }}>
-                        <input
-                          type="checkbox"
-                          checked={sendReminderImmediately}
-                          onChange={(e) => setSendReminderImmediately(e.target.checked)}
-                        />
-                        <span>Send reminder immediately</span>
-                      </label>
-                    </div>
-                  )}
 
                   {editingInvoiceId && canEditSelectedInvoice && (
                     <div className="form-group">

@@ -2,6 +2,7 @@ import supabase from '../supabase.js';
 import * as invoiceRepo from '../repositories/invoiceRepository.js';
 import * as reminderRepo from '../repositories/reminderRepository.js';
 import * as reminderService from './reminderService.js';
+import * as paymentService from './paymentService.js';
 import { sendEmail } from '../config/email.js'
 import { actualInvoice, paymentApproved, paymentRejected } from './emailTemplates.js'
 import { getActiveCompanyId } from '../utils/companyHelper.js';
@@ -439,6 +440,19 @@ export async function updatePaymentStatus(userId, invoiceId, paymentStatus, body
         }
     }
 
+    // When approving, fields must be validated and a payment row created. 
+    let createdPayment = null;
+    if (statusChanged && normalizedPaymentStatus === 'approved') {
+        const paymentData =
+            body.payment && typeof body.payment === 'object' ? body.payment : body;
+        createdPayment = await paymentService.createPayment({
+            invoiceId,
+            companyId,
+            clerkUserId: userId,
+            paymentData,
+        });
+    }
+
     const extraFields = {};
     if (normalizedPaymentStatus === 'approved') {
         extraFields.invoice_status = 'paid';
@@ -446,7 +460,17 @@ export async function updatePaymentStatus(userId, invoiceId, paymentStatus, body
         extraFields.invoice_status = 'unpaid';
     }
 
-    const updated = await invoiceRepo.updatePaymentStatus(invoiceId, normalizedPaymentStatus, extraFields);
+    let updated;
+    try {
+        updated = await invoiceRepo.updatePaymentStatus(invoiceId, normalizedPaymentStatus, extraFields);
+    } catch (err) {
+        // Roll back the payment row so the invoice and payments stay consistent.
+        if (createdPayment?.payment_id) {
+            await paymentService.deletePayment(createdPayment.payment_id).catch(() => {});
+        }
+        throw err;
+    }
+
     const hasReminders = (await reminderRepo.findByInvoiceId(invoiceId)).length > 0;
 
     // Notify the client by email only when the status actually changed,
