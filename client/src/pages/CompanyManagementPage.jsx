@@ -10,6 +10,7 @@ import {
     updateCompanyProfile,
     fetchClients,
     fetchAllInvoices,
+    inviteMember,
 } from "../api";
 import { TEMPLATES, TemplateCard } from "../components/templates/InvoiceTemplates";
 
@@ -579,6 +580,103 @@ function CompanyDetailsTab() {
     );
 }
 
+function UserManagementTab() {
+    const { getToken, orgId } = useAuth();
+    const [email, setEmail] = useState("");
+    const [loading, setLoading] = useState(false);
+    const [feedback, setFeedback] = useState({ error: "", message: "" });
+
+    const validateEmail = (email) => {
+        const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        return re.test(String(email).toLowerCase());
+    };
+
+    const handleInvite = async (e) => {
+        e.preventDefault();
+        setFeedback({ error: "", message: "" });
+
+        const trimmedEmail = email.trim();
+        if (!trimmedEmail) {
+            setFeedback({ error: "Email address is required.", message: "" });
+            return;
+        }
+
+        if (!validateEmail(trimmedEmail)) {
+            setFeedback({ error: "Please enter a valid email address.", message: "" });
+            return;
+        }
+
+        try {
+            setLoading(true);
+            const token = await getToken();
+            await inviteMember(token, orgId, trimmedEmail);
+            setFeedback({ error: "", message: `Invitation sent successfully to ${trimmedEmail}!` });
+            setEmail("");
+        } catch (err) {
+            console.error("Failed to invite member:", err);
+            setFeedback({ error: err.message, message: "" });
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    return (
+        <div className="branding-tab-container" style={{ maxWidth: 640 }}>
+            {feedback.error && (
+                <div className="branding-alert branding-alert-error">
+                    <i className="ti ti-alert-circle" />
+                    <span>{feedback.error}</span>
+                </div>
+            )}
+
+            {feedback.message && (
+                <div className="branding-alert branding-alert-success">
+                    <i className="ti ti-circle-check" />
+                    <span>{feedback.message}</span>
+                </div>
+            )}
+
+            <form onSubmit={handleInvite} className="branding-section" style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+                <div className="branding-section-header">
+                    <div>
+                        <div className="branding-section-title">Invite Team Member</div>
+                        <div className="branding-section-desc">
+                            Invite a new user to join your organization as a member. They will receive an email with instructions.
+                        </div>
+                    </div>
+                </div>
+
+                <div className="form-group">
+                    <label htmlFor="invite-email" style={{ display: "block", fontSize: 13, fontWeight: 500, marginBottom: 6, color: "#374151" }}>
+                        Email Address <span style={{ color: "#ef4444" }}>*</span>
+                    </label>
+                    <input
+                        id="invite-email"
+                        type="email"
+                        className="form-input"
+                        placeholder="e.g. jane@example.com"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        disabled={loading}
+                        required
+                    />
+                </div>
+
+                <div style={{ paddingTop: 8 }}>
+                    <button
+                        type="submit"
+                        className="ib-btn ib-btn-primary"
+                        disabled={loading}
+                    >
+                        <i className={`ti ${loading ? "ti-loader-2 spin" : "ti-mail-forward"}`} />
+                        {loading ? "Sending Invitation..." : "Send Invitation"}
+                    </button>
+                </div>
+            </form>
+        </div>
+    );
+}
+
 export default function CompanyManagementPage() {
     const [activeTab, setActiveTab] = useState("branding");
 
@@ -621,6 +719,8 @@ export default function CompanyManagementPage() {
                                 <BrandingTab />
                             ) : activeTab === "company" ? (
                                 <CompanyDetailsTab />
+                            ) : activeTab === "user-management" ? (
+                                <UserManagementTab />
                             ) : (
                                 <div className="settings-placeholder">
                                     <p>{current.title} settings content coming soon.</p>

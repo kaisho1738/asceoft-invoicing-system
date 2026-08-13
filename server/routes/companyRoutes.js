@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getAuth, requireAuth } from '../auth.js';
 import * as companyService from '../services/companyService.js';
 import multer from 'multer';
+import { clerkClient } from '@clerk/express';
 
 const upload = multer({ storage: multer.memoryStorage() });
 const router = Router();
@@ -106,5 +107,42 @@ router.put('/profile', requireAuth(), async (req, res) => {
         res.status(err.statusCode || 500).json({ message: err.message });
     }
 });
+
+// POST /api/company/invite
+router.post('/invite', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const auth = getAuth(req);
+        const hasPermission = auth.has ? auth.has({ permission: 'org:admin_exclusive_invite:admin_invite_member' }) : true;
+
+        if (!hasPermission) {
+            return res.status(403).json({ message: 'Unauthorized: missing org:admin_exclusive_invite:admin_invite_member permission' });
+        }
+
+        const { emailAddress } = req.body;
+        if (!emailAddress) {
+            return res.status(400).json({ message: 'Email address is required' });
+        }
+
+        if (process.env.CLERK_PUBLISHABLE_KEY) {
+            await clerkClient.organizations.createOrganizationInvitation({
+                organizationId: orgId,
+                emailAddress,
+                role: 'org:member',
+            });
+        }
+
+        res.json({ success: true, message: 'Invitation sent successfully' });
+    } catch (err) {
+        console.error('POST /api/company/invite error:', err);
+        const errorMessage = err.errors ? err.errors[0].longMessage : err.message;
+        res.status(err.statusCode || 500).json({ message: errorMessage || 'Failed to send invitation' });
+    }
+});
+
 
 export default router;

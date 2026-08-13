@@ -283,3 +283,11 @@ export async function updateCompanyProfile(token, orgId, profileData) {
   return handleResponse(response);
 }
 
+export async function inviteMember(token, orgId, emailAddress) {
+  const response = await fetch(`${API_BASE}/company/invite`, {
+    method: 'POST',
+    headers: getHeaders(token, orgId, true),
+    body: JSON.stringify({ emailAddress })
+  });
+  return handleResponse(response);
+}
