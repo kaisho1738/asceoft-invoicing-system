@@ -14,6 +14,7 @@ const hasClerkKey = Boolean(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY);
 const LocalAuthContext = createContext({
   isSignedIn: true,
   orgId: "local-org",
+  orgRole: "org:super_admin",
   orgSlug: "local-demo",
   getToken: async () => "local-token",
   signOut: () => {},
@@ -26,6 +27,7 @@ function LocalAuthProvider({ children }) {
     () => ({
       isSignedIn,
       orgId: isSignedIn ? "local-org" : null,
+      orgRole: isSignedIn ? "org:super_admin" : null,
       orgSlug: isSignedIn ? "local-demo" : null,
       getToken: async () => (isSignedIn ? "local-token" : null),
       signOut: () => setIsSignedIn(false),

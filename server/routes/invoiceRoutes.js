@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getAuth, requireAuth } from '../auth.js';
+import { getAuth, requireAuth, requireRole } from '../auth.js';
 import * as invoiceService from '../services/invoiceService.js';
 import * as reminderService from '../services/reminderService.js';
 import * as replyService from '../services/replyService.js';
@@ -81,7 +81,7 @@ router.put('/:invoiceId', requireAuth(), async (req, res) => {
 });
 
 // DELETE /api/invoices/:invoiceId
-router.delete('/:invoiceId', requireAuth(), async (req, res) => {
+router.delete('/:invoiceId', requireAuth(), requireRole(['org:super_admin', 'org:admin']), async (req, res) => {
     try {
         const { userId, orgId } = getAuth(req);
         if (!orgId) {
@@ -97,7 +97,7 @@ router.delete('/:invoiceId', requireAuth(), async (req, res) => {
 });
 
 // POST /api/invoices/:invoiceId/void
-router.post('/:invoiceId/void', requireAuth(), async (req, res) => {
+router.post('/:invoiceId/void', requireAuth(), requireRole(['org:super_admin', 'org:admin']), async (req, res) => {
     try {
         const { userId, orgId } = getAuth(req);
         if (!orgId) {
@@ -258,7 +258,7 @@ router.post('/:invoiceId/send', requireAuth(), async (req, res) => {
 });
 
 // PATCH /api/invoices/:invoiceId/payment-status
-router.patch('/:invoiceId/payment-status', requireAuth(), async (req, res) => {
+router.patch('/:invoiceId/payment-status', requireAuth(), requireRole(['org:super_admin', 'org:admin']), async (req, res) => {
     try {
         const { userId, orgId } = getAuth(req);
         if (!orgId) {

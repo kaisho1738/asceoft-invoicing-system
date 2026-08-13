@@ -316,7 +316,8 @@ function canSendReminder(invoice) {
 }
 
 export default function InvoicesPage() {
-  const { isSignedIn, orgId, orgSlug, getToken } = useAuth();
+  const { isSignedIn, orgId, orgSlug, getToken, orgRole } = useAuth();
+  const isAdminOrSuperAdmin = orgRole === "org:super_admin" || orgRole === "org:admin" || !orgRole;
   const navigate = useNavigate();
   const isPrintAction = useRef(false);
   const [clients, setClients] = useState([]);
@@ -1316,14 +1317,12 @@ export default function InvoicesPage() {
               <span>Show written off invoices</span>
             </label>
             <div className="table-actions">
-              <Show when={(has) => has({ role: "org:admin" })}>
-                <button type="button" className="btn btn-ghost" onClick={refreshInvoices}>
-                  <i className="ti ti-refresh" /> Refresh
-                </button>
-                <button type="button" className="btn btn-primary" onClick={openCreateModal}>
-                  <i className="ti ti-plus" /> Create Invoice
-                </button>
-              </Show>
+              <button type="button" className="btn btn-ghost" onClick={refreshInvoices}>
+                <i className="ti ti-refresh" /> Refresh
+              </button>
+              <button type="button" className="btn btn-primary" onClick={openCreateModal}>
+                <i className="ti ti-plus" /> Create Invoice
+              </button>
             </div>
           </div>
 
@@ -1374,58 +1373,56 @@ export default function InvoicesPage() {
                             </span>
                           </td>
                           <td>
-                            <Show when={(has) => has({ role: "org:admin" })}>
-                              <div className="action-dots">
-                                <button
-                                  type="button"
-                                  className="action-btn"
-                                  title="Edit Invoice"
-                                  disabled={!canEditInvoice(invoice)}
-                                  onClick={(e) => {
-                                    stopPropagation(e);
-                                    openEditModal(invoice);
-                                  }}
-                                >
-                                  <i className="ti ti-edit" />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="action-btn"
-                                  title="Void Invoice"
-                                  disabled={!canVoidInvoice(invoice)}
-                                  onClick={(e) => {
-                                    stopPropagation(e);
-                                    openVoidMenu(invoice);
-                                  }}
-                                >
-                                  <i className="ti ti-trash" />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="action-btn"
-                                  title="Generate PDF"
-                                  disabled={invoice.status === "voided" || pdfLoadingId === invoice.invoice_id}
-                                  onClick={(e) => {
-                                    stopPropagation(e);
-                                    openPdfPreviewMenu(invoice);
-                                  }}
-                                >
-                                  <i className={pdfLoadingId === invoice.invoice_id ? "ti ti-loader" : "ti ti-file-type-pdf"} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="action-btn"
-                                  title={canSendReminder(invoice) ? "Send Manual Reminder" : "Send the invoice through the invoice builder first"}
-                                  disabled={!canSendReminder(invoice)}
-                                  onClick={(e) => {
-                                    stopPropagation(e);
-                                    openReminderMenu(invoice, e);
-                                  }}
-                                >
-                                  <i className="ti ti-mail-forward" />
-                                </button>
-                              </div>
-                            </Show>
+                            <div className="action-dots">
+                              <button
+                                type="button"
+                                className="action-btn"
+                                title="Edit Invoice"
+                                disabled={!canEditInvoice(invoice)}
+                                onClick={(e) => {
+                                  stopPropagation(e);
+                                  openEditModal(invoice);
+                                }}
+                              >
+                                <i className="ti ti-edit" />
+                              </button>
+                              <button
+                                type="button"
+                                className="action-btn"
+                                title={isAdminOrSuperAdmin ? "Void Invoice" : "Only Admins can void invoices"}
+                                disabled={!canVoidInvoice(invoice) || !isAdminOrSuperAdmin}
+                                onClick={(e) => {
+                                  stopPropagation(e);
+                                  openVoidMenu(invoice);
+                                }}
+                              >
+                                <i className="ti ti-trash" />
+                              </button>
+                              <button
+                                type="button"
+                                className="action-btn"
+                                title="Generate PDF"
+                                disabled={invoice.status === "voided" || pdfLoadingId === invoice.invoice_id}
+                                onClick={(e) => {
+                                  stopPropagation(e);
+                                  openPdfPreviewMenu(invoice);
+                                }}
+                              >
+                                <i className={pdfLoadingId === invoice.invoice_id ? "ti ti-loader" : "ti ti-file-type-pdf"} />
+                              </button>
+                              <button
+                                type="button"
+                                className="action-btn"
+                                title={canSendReminder(invoice) ? "Send Manual Reminder" : "Send the invoice through the invoice builder first"}
+                                disabled={!canSendReminder(invoice)}
+                                onClick={(e) => {
+                                  stopPropagation(e);
+                                  openReminderMenu(invoice, e);
+                                }}
+                              >
+                                <i className="ti ti-mail-forward" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))
@@ -1693,32 +1690,31 @@ export default function InvoicesPage() {
                         </span>
                       </div>
                     </div>
-                    <Show when={(has) => has({ role: "org:admin" })}>
-                      <div style={{ gridColumn: "1 / -1", marginTop: "4px" }}>
-                        <div style={{ fontSize: "11px", color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: "6px" }}>
-                          Admin Payment Verification
-                        </div>
-                        <div className="status-control-row">
-                          {["awaiting", "pending", "approved", "rejected"].map((pStatus) => (
-                            <button
-                              key={pStatus}
-                              type="button"
-                              className={`status-choice${(selectedInvoice.payment_status || "awaiting") === pStatus ? " active" : ""}`}
-                              onClick={() => {
-                                if (pStatus === "approved" || pStatus === "rejected") {
-                                  openVerifyModal(selectedInvoice, pStatus);
-                                } else {
-                                  handleUpdatePaymentStatus(selectedInvoice.invoice_id, pStatus);
-                                }
-                              }}
-                              disabled={paymentStatusLoading}
-                            >
-                              {formatPaymentStatus(pStatus)}
-                            </button>
-                          ))}
-                        </div>
+                    <div style={{ gridColumn: "1 / -1" }}>
+                      <div style={{ fontSize: "11px", color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: "4px" }}>
+                        Payment status verification
                       </div>
-                    </Show>
+                      <div className="status-control-row">
+                        {["awaiting", "pending", "approved", "rejected"].map((pStatus) => (
+                          <button
+                            key={pStatus}
+                            type="button"
+                            className={`status-choice${(selectedInvoice.payment_status || "awaiting") === pStatus ? " active" : ""}`}
+                            onClick={() => {
+                              if (pStatus === "approved" || pStatus === "rejected") {
+                                openVerifyModal(selectedInvoice, pStatus);
+                              } else {
+                                handleUpdatePaymentStatus(selectedInvoice.invoice_id, pStatus);
+                              }
+                            }}
+                            disabled={paymentStatusLoading || !isAdminOrSuperAdmin}
+                            title={isAdminOrSuperAdmin ? "" : "Only Admins can verify payment status"}
+                          >
+                            {formatPaymentStatus(pStatus)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                     {selectedInvoice.status === "voided" && selectedInvoice.void_reason && (
                       <div style={{ gridColumn: "1 / -1" }}>
                         <div style={{ fontSize: "11px", color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: "4px" }}>
@@ -1834,11 +1830,9 @@ export default function InvoicesPage() {
               <button type="button" className="btn btn-ghost" onClick={closeDetailsModal}>
                 Close
               </button>
-              <Show when={(has) => has({ role: "org:admin" })}>
-                <button type="button" className="btn btn-primary" onClick={handleEditClick} disabled={!canEditInvoice(selectedInvoice)}>
-                  <i className="ti ti-edit" /> Edit Invoice
-                </button>
-              </Show>
+              <button type="button" className="btn btn-primary" onClick={handleEditClick} disabled={!canEditInvoice(selectedInvoice)}>
+                <i className="ti ti-edit" /> Edit Invoice
+              </button>
             </div>
           </div>
         </div>

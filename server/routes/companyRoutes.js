@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getAuth, requireAuth } from '../auth.js';
+import { getAuth, requireAuth, requireRole } from '../auth.js';
 import * as companyService from '../services/companyService.js';
 import multer from 'multer';
 import { clerkClient } from '@clerk/express';
@@ -24,7 +24,7 @@ router.get('/', requireAuth(), async (req, res) => {
 });
 
 // POST /api/company/logo
-router.post('/logo', requireAuth(), upload.single('file'), async (req, res) => {
+router.post('/logo', requireAuth(), requireRole(['org:super_admin']), upload.single('file'), async (req, res) => {
     try {
         const { userId, orgId } = getAuth(req);
         if (!orgId) {
@@ -44,7 +44,7 @@ router.post('/logo', requireAuth(), upload.single('file'), async (req, res) => {
 });
 
 // DELETE /api/company/logo
-router.delete('/logo', requireAuth(), async (req, res) => {
+router.delete('/logo', requireAuth(), requireRole(['org:super_admin']), async (req, res) => {
     try {
         const { userId, orgId } = getAuth(req);
         if (!orgId) {
@@ -60,7 +60,7 @@ router.delete('/logo', requireAuth(), async (req, res) => {
 });
 
 // PUT /api/company/default-template
-router.put('/default-template', requireAuth(), async (req, res) => {
+router.put('/default-template', requireAuth(), requireRole(['org:super_admin']), async (req, res) => {
     try {
         const { userId, orgId } = getAuth(req);
         if (!orgId) {
@@ -93,7 +93,7 @@ router.get('/profile', requireAuth(), async (req, res) => {
 });
 
 // PUT /api/company/profile
-router.put('/profile', requireAuth(), async (req, res) => {
+router.put('/profile', requireAuth(), requireRole(['org:super_admin']), async (req, res) => {
     try {
         const { userId, orgId } = getAuth(req);
         if (!orgId) {
@@ -109,7 +109,7 @@ router.put('/profile', requireAuth(), async (req, res) => {
 });
 
 // POST /api/company/invite
-router.post('/invite', requireAuth(), async (req, res) => {
+router.post('/invite', requireAuth(), requireRole(['org:super_admin', 'org:admin']), async (req, res) => {
     try {
         const { userId, orgId } = getAuth(req);
         if (!orgId) {

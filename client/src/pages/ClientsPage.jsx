@@ -310,7 +310,8 @@ async function exportClientInvoicesPdf(client, clientInvoices, templateId) {
 const CLIENTS_PER_PAGE = 7;
 
 export default function ClientsPage() {
-  const { isSignedIn, orgId, getToken } = useAuth();
+  const { isSignedIn, orgId, getToken, orgRole } = useAuth();
+  const isAdminOrSuperAdmin = orgRole === "org:super_admin" || orgRole === "org:admin" || !orgRole;
   const [clients, setClients] = useState([]);
   const [organizationInvoices, setOrganizationInvoices] = useState([]);
   const [selectedClient, setSelectedClient] = useState(null);
@@ -1496,14 +1497,12 @@ export default function ClientsPage() {
               <span>Show archived clients</span>
             </label>
             <div className="table-actions">
-              <Show when={(has) => has({ role: "org:admin" })}>
-                <button type="button" className="btn btn-ghost" onClick={refreshClients}>
-                  <i className="ti ti-refresh" /> Refresh
-                </button>
-                <button type="button" className="btn btn-primary" onClick={openCreateClientModal}>
-                  <i className="ti ti-plus" /> Add Client
-                </button>
-              </Show>
+              <button type="button" className="btn btn-ghost" onClick={refreshClients}>
+                <i className="ti ti-refresh" /> Refresh
+              </button>
+              <button type="button" className="btn btn-primary" onClick={openCreateClientModal}>
+                <i className="ti ti-plus" /> Add Client
+              </button>
             </div>
           </div>
           <div className="table-scroll">
@@ -1568,17 +1567,29 @@ export default function ClientsPage() {
                               <i className="ti ti-edit" />
                             </button>
                             {getClientStatus(client, organizationInvoices) === "Archived" ? (
-                              <button type="button" className="action-btn" title="Unarchive Client" onClick={(event) => {
-                                stopPropagation(event);
-                                handleUnarchiveClient(client);
-                              }}>
+                              <button
+                                type="button"
+                                className="action-btn"
+                                title={isAdminOrSuperAdmin ? "Unarchive Client" : "Only Admins can unarchive clients"}
+                                disabled={!isAdminOrSuperAdmin}
+                                onClick={(event) => {
+                                  stopPropagation(event);
+                                  handleUnarchiveClient(client);
+                                }}
+                              >
                                 <i className="ti ti-rotate-clockwise" />
                               </button>
                             ) : (
-                              <button type="button" className="action-btn" title="Delete" onClick={(event) => {
-                                stopPropagation(event);
-                                openDeleteConfirm(client);
-                              }}>
+                              <button
+                                type="button"
+                                className="action-btn"
+                                title={isAdminOrSuperAdmin ? "Delete" : "Only Admins can archive clients"}
+                                disabled={!isAdminOrSuperAdmin}
+                                onClick={(event) => {
+                                  stopPropagation(event);
+                                  openDeleteConfirm(client);
+                                }}
+                              >
                                 <i className="ti ti-trash" />
                               </button>
                             )}
@@ -1657,6 +1668,8 @@ export default function ClientsPage() {
                         type="button"
                         className={`status-choice${verificationStatus === buttonStatus ? " active" : ""}`}
                         onClick={() => handleUpdateDocumentStatus(status)}
+                        disabled={!isAdminOrSuperAdmin}
+                        title={isAdminOrSuperAdmin ? "" : "Only Admins can change document verification status"}
                       >
                         {getDocumentStatusLabel(buttonStatus)}
                       </button>
@@ -1820,11 +1833,23 @@ export default function ClientsPage() {
             </div>
             <div className="panel-actions">
               {getClientStatus(selectedClient, organizationInvoices) === "Archived" ? (
-                <button type="button" className="panel-btn" onClick={() => handleUnarchiveClient(selectedClient)}>
+                <button
+                  type="button"
+                  className="panel-btn"
+                  onClick={() => handleUnarchiveClient(selectedClient)}
+                  disabled={!isAdminOrSuperAdmin}
+                  title={isAdminOrSuperAdmin ? "" : "Only Admins can unarchive clients"}
+                >
                   <i className="ti ti-rotate-clockwise" /> Unarchive Client
                 </button>
               ) : (
-                <button type="button" className="panel-btn" onClick={() => openDeleteConfirm(selectedClient)}>
+                <button
+                  type="button"
+                  className="panel-btn"
+                  onClick={() => openDeleteConfirm(selectedClient)}
+                  disabled={!isAdminOrSuperAdmin}
+                  title={isAdminOrSuperAdmin ? "" : "Only Admins can archive clients"}
+                >
                   <i className="ti ti-trash" /> Delete Client
                 </button>
               )}
@@ -2101,6 +2126,8 @@ export default function ClientsPage() {
                           type="button"
                           className={`status-choice${verificationStatus === buttonStatus ? " active" : ""}`}
                           onClick={() => handleUpdateDocumentStatus(status)}
+                          disabled={!isAdminOrSuperAdmin}
+                          title={isAdminOrSuperAdmin ? "" : "Only Admins can change document verification status"}
                         >
                           {getDocumentStatusLabel(buttonStatus)}
                         </button>

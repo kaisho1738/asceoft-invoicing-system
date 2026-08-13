@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getAuth, requireAuth } from '../auth.js';
+import { getAuth, requireAuth, requireRole } from '../auth.js';
 import * as clientService from '../services/clientService.js';
 import * as invoiceService from '../services/invoiceService.js';
 import multer from 'multer';
@@ -84,7 +84,7 @@ router.put('/:customerId', requireAuth(), async (req, res) => {
 });
 
 // PATCH /api/clients/:customerId/document-status
-router.patch('/:customerId/document-status', requireAuth(), async (req, res) => {
+router.patch('/:customerId/document-status', requireAuth(), requireRole(['org:super_admin', 'org:admin']), async (req, res) => {
     try {
         const { userId, orgId } = getAuth(req);
         if (!orgId) {
@@ -106,7 +106,7 @@ router.patch('/:customerId/document-status', requireAuth(), async (req, res) => 
 });
 
 // DELETE /api/clients/:customerId
-router.delete('/:customerId', requireAuth(), async (req, res) => {
+router.delete('/:customerId', requireAuth(), requireRole(['org:super_admin', 'org:admin']), async (req, res) => {
     try {
         const { userId, orgId } = getAuth(req);
         if (!orgId) {
@@ -123,7 +123,7 @@ router.delete('/:customerId', requireAuth(), async (req, res) => {
 });
 
 // POST /api/clients/:customerId/unarchive
-router.post('/:customerId/unarchive', requireAuth(), async (req, res) => {
+router.post('/:customerId/unarchive', requireAuth(), requireRole(['org:super_admin', 'org:admin']), async (req, res) => {
     try {
         const { userId, orgId } = getAuth(req);
         if (!orgId) {
@@ -156,7 +156,7 @@ router.get('/:customerId/invoices', requireAuth(), async (req, res) => {
 });
 
 // POST /api/clients/:customerId/write-off-invoices
-router.post('/:customerId/write-off-invoices', requireAuth(), async (req, res) => {
+router.post('/:customerId/write-off-invoices', requireAuth(), requireRole(['org:super_admin', 'org:admin']), async (req, res) => {
     try {
         const { userId, orgId } = getAuth(req);
         if (!orgId) {

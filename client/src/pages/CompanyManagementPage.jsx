@@ -144,7 +144,8 @@ const TAB_CONTENT = {
 };
 
 function BrandingTab() {
-    const { getToken, orgId } = useAuth();
+    const { getToken, orgId, orgRole } = useAuth();
+    const isSuperAdmin = orgRole === "org:super_admin" || !orgRole;
     const [logo, setLogo] = useState(null);
     const [defaultTemplate, setDefaultTemplate] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -266,6 +267,13 @@ function BrandingTab() {
 
     return (
         <div className="branding-tab-container">
+            {!isSuperAdmin && (
+                <div className="branding-alert" style={{ backgroundColor: "#fef3c7", border: "1px solid #f59e0b", color: "#92400e" }}>
+                    <i className="ti ti-lock" />
+                    <span>Read-only view: Only Super Admins can update branding and template settings.</span>
+                </div>
+            )}
+
             {feedback.error && (
                 <div className="branding-alert branding-alert-error">
                     <i className="ti ti-alert-circle" />
@@ -315,7 +323,7 @@ function BrandingTab() {
                             type="button"
                             className="ib-btn ib-btn-primary"
                             onClick={() => fileInputRef.current?.click()}
-                            disabled={uploading}
+                            disabled={uploading || !isSuperAdmin}
                         >
                             <i className={`ti ${uploading ? "ti-loader-2 spin" : "ti-upload"}`} />
                             {uploading ? "Uploading..." : logo ? "Replace Logo" : "Upload Logo"}
@@ -326,7 +334,7 @@ function BrandingTab() {
                                 type="button"
                                 className="ib-btn ib-btn-ghost"
                                 onClick={handleRemoveLogo}
-                                disabled={uploading}
+                                disabled={uploading || !isSuperAdmin}
                             >
                                 <i className="ti ti-trash" /> Remove Logo
                             </button>
@@ -353,7 +361,7 @@ function BrandingTab() {
                             key={tmpl.id}
                             template={tmpl}
                             isSelected={defaultTemplate === tmpl.id}
-                            isDisabled={savingTemplate}
+                            isDisabled={savingTemplate || !isSuperAdmin}
                             onSelect={(id) => handleSelectTemplate(id)}
                         />
                     ))}
@@ -365,7 +373,7 @@ function BrandingTab() {
                             type="button"
                             className="ib-btn ib-btn-ghost branding-remove-default-btn"
                             onClick={handleRemoveDefaultTemplate}
-                            disabled={savingTemplate}
+                            disabled={savingTemplate || !isSuperAdmin}
                         >
                             <i className="ti ti-x" /> Remove Default Template (Allow Free Choice)
                         </button>
@@ -377,7 +385,8 @@ function BrandingTab() {
 }
 
 function CompanyDetailsTab() {
-    const { getToken, orgId } = useAuth();
+    const { getToken, orgId, orgRole } = useAuth();
+    const isSuperAdmin = orgRole === "org:super_admin" || !orgRole;
     const [legalName, setLegalName] = useState("");
     const [tin, setTin] = useState("");
     const [loading, setLoading] = useState(true);
@@ -476,6 +485,13 @@ function CompanyDetailsTab() {
 
     return (
         <div className="branding-tab-container" style={{ maxWidth: 640 }}>
+            {!isSuperAdmin && (
+                <div className="branding-alert" style={{ backgroundColor: "#fef3c7", border: "1px solid #f59e0b", color: "#92400e" }}>
+                    <i className="ti ti-lock" />
+                    <span>Read-only view: Only Super Admins can edit company profile or export CSV data.</span>
+                </div>
+            )}
+
             {feedback.error && (
                 <div className="branding-alert branding-alert-error">
                     <i className="ti ti-alert-circle" />
@@ -512,7 +528,7 @@ function CompanyDetailsTab() {
                         value={legalName}
                         onChange={(e) => setLegalName(e.target.value)}
                         required
-                        disabled={saving}
+                        disabled={saving || !isSuperAdmin}
                     />
                 </div>
 
@@ -528,7 +544,7 @@ function CompanyDetailsTab() {
                         value={tin}
                         onChange={(e) => setTin(e.target.value)}
                         required
-                        disabled={saving}
+                        disabled={saving || !isSuperAdmin}
                     />
                 </div>
 
@@ -536,7 +552,7 @@ function CompanyDetailsTab() {
                     <button
                         type="submit"
                         className="ib-btn ib-btn-primary"
-                        disabled={saving}
+                        disabled={saving || !isSuperAdmin}
                     >
                         <i className={`ti ${saving ? "ti-loader-2 spin" : "ti-device-floppy"}`} />
                         {saving ? "Saving Changes..." : "Save Changes"}
@@ -558,7 +574,7 @@ function CompanyDetailsTab() {
                             type="button"
                             className="ib-btn ib-btn-primary"
                             onClick={() => handleExport("clients")}
-                            disabled={exporting !== null}
+                            disabled={exporting !== null || !isSuperAdmin}
                         >
                             <i className={`ti ${exporting === "clients" ? "ti-loader-2 spin" : "ti-file-export"}`} />
                             {exporting === "clients" ? "Exporting clients..." : "Export Clients CSV"}
@@ -568,7 +584,7 @@ function CompanyDetailsTab() {
                             type="button"
                             className="ib-btn ib-btn-ghost"
                             onClick={() => handleExport("invoices")}
-                            disabled={exporting !== null}
+                            disabled={exporting !== null || !isSuperAdmin}
                         >
                             <i className={`ti ${exporting === "invoices" ? "ti-loader-2 spin" : "ti-file-export"}`} />
                             {exporting === "invoices" ? "Exporting invoices..." : "Export Invoices CSV"}
@@ -581,7 +597,8 @@ function CompanyDetailsTab() {
 }
 
 function UserManagementTab() {
-    const { getToken, orgId } = useAuth();
+    const { getToken, orgId, orgRole } = useAuth();
+    const canInvite = orgRole === "org:super_admin" || orgRole === "org:admin" || !orgRole;
     const [email, setEmail] = useState("");
     const [loading, setLoading] = useState(false);
     const [feedback, setFeedback] = useState({ error: "", message: "" });
@@ -622,6 +639,13 @@ function UserManagementTab() {
 
     return (
         <div className="branding-tab-container" style={{ maxWidth: 640 }}>
+            {!canInvite && (
+                <div className="branding-alert" style={{ backgroundColor: "#fef3c7", border: "1px solid #f59e0b", color: "#92400e" }}>
+                    <i className="ti ti-lock" />
+                    <span>Read-only view: Only Admins and Super Admins can invite team members.</span>
+                </div>
+            )}
+
             {feedback.error && (
                 <div className="branding-alert branding-alert-error">
                     <i className="ti ti-alert-circle" />
@@ -657,7 +681,7 @@ function UserManagementTab() {
                         placeholder="e.g. jane@example.com"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        disabled={loading}
+                        disabled={loading || !canInvite}
                         required
                     />
                 </div>
@@ -666,7 +690,7 @@ function UserManagementTab() {
                     <button
                         type="submit"
                         className="ib-btn ib-btn-primary"
-                        disabled={loading}
+                        disabled={loading || !canInvite}
                     >
                         <i className={`ti ${loading ? "ti-loader-2 spin" : "ti-mail-forward"}`} />
                         {loading ? "Sending Invitation..." : "Send Invitation"}
