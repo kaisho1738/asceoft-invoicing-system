@@ -13,6 +13,7 @@ import {
   fetchInvoiceNotifications,
   acknowledgeNotification,
   deleteReplyAttachment,
+  fetchFinancialSettings,
 } from "../api";
 import AppShell from "../components/AppShell";
 import {
@@ -370,6 +371,7 @@ export default function InvoicesPage() {
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [editingInvoiceId, setEditingInvoiceId] = useState(null);
   const [invoiceStatus, setInvoiceStatus] = useState("not sent");
+  const [companyVatPercentage, setCompanyVatPercentage] = useState(0);
   const [paymentStatusLoading, setPaymentStatusLoading] = useState(false);
   const refreshMessageTimer = useRef(null);
 
@@ -579,12 +581,14 @@ export default function InvoicesPage() {
       const token = await getToken();
       if (!token) throw new Error("Unable to load your Clerk session");
 
-      const [clientData, invoiceData] = await Promise.all([
+      const [clientData, invoiceData, financialSettings] = await Promise.all([
         fetchClients(token, orgId),
         fetchAllInvoices(token, orgId),
+        fetchFinancialSettings(token, orgId).catch(() => ({ vat_percentage: 0 })),
       ]);
       setClients(clientData);
       setInvoices(invoiceData);
+      setCompanyVatPercentage(financialSettings?.vat_percentage ? Number(financialSettings.vat_percentage) : 0);
 
       setError("");
     } catch (err) {
@@ -840,11 +844,16 @@ export default function InvoicesPage() {
       const token = await getToken();
       if (!token) throw new Error("Unable to load Clerk token");
 
+      const vatPercentage = editingInvoiceId ? Number(selectedInvoice?.vat_percentage ?? 0) : companyVatPercentage;
+      const vatAmount = vatPercentage > 0 ? (total * vatPercentage) / 100 : 0;
+
       const payload = {
         customer_id: client.customer_id,
         invoice_date: invoiceDate,
         due_date: dueDate,
-        total_amount: total,
+        total_amount: total + vatAmount,
+        vat_amount: vatAmount,
+        vat_percentage: vatPercentage,
         invoice_status: editingInvoiceId ? invoiceStatus : getEffectiveInvoiceStatus("not sent"),
         items: validItems,
       };
@@ -1045,11 +1054,11 @@ export default function InvoicesPage() {
         prev.map((n) =>
           n.reply_id === reply.reply_id
             ? {
-                ...n,
-                attachments: n.attachments.filter(
-                  (a) => a.attachment_id !== attachment.attachment_id,
-                ),
-              }
+              ...n,
+              attachments: n.attachments.filter(
+                (a) => a.attachment_id !== attachment.attachment_id,
+              ),
+            }
             : n,
         ),
       );
@@ -1227,12 +1236,12 @@ export default function InvoicesPage() {
     const paymentData =
       verifyTargetStatus === "approved"
         ? {
-            payment_date: verifyPaymentDate,
-            payment_method: verifyPaymentMethod,
-            amount_paid: verifyAmountPaid,
-            reference_number: String(verifyReferenceNumber || "").trim(),
-            proof_of_payment_url: verifyProofUrl || null,
-          }
+          payment_date: verifyPaymentDate,
+          payment_method: verifyPaymentMethod,
+          amount_paid: verifyAmountPaid,
+          reference_number: String(verifyReferenceNumber || "").trim(),
+          proof_of_payment_url: verifyProofUrl || null,
+        }
         : null;
     const success = await handleUpdatePaymentStatus(verifyInvoice.invoice_id, verifyTargetStatus, verifyMessage, paymentData);
     setVerifyLoading(false);
@@ -2493,9 +2502,27 @@ export default function InvoicesPage() {
               </div>
             </div>
             <div className="modal-footer modal-footer-split">
-              <div className="invoice-total-row">
-                <span>Invoice Total</span>
-                <strong className="amount-cell">{formatCurrency(invoiceTotal)}</strong>
+              <div className="invoice-total-row" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2 }}>
+                <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+                  Subtotal: {formatCurrency(invoiceTotal)}
+                  {(() => {
+                    const activeVatPercentage = editingInvoiceId ? Number(selectedInvoice?.vat_percentage ?? 0) : companyVatPercentage;
+                    return activeVatPercentage > 0 ? (
+                      <span style={{ marginLeft: 10 }}>
+                        + VAT ({activeVatPercentage}%): {formatCurrency((invoiceTotal * activeVatPercentage) / 100)}
+                      </span>
+                    ) : null;
+                  })()}
+                </div>
+                <div>
+                  <span style={{ marginRight: 6 }}>Invoice Total</span>
+                  <strong className="amount-cell">
+                    {(() => {
+                      const activeVatPercentage = editingInvoiceId ? Number(selectedInvoice?.vat_percentage ?? 0) : companyVatPercentage;
+                      return formatCurrency(invoiceTotal + (activeVatPercentage > 0 ? (invoiceTotal * activeVatPercentage) / 100 : 0));
+                    })()}
+                  </strong>
+                </div>
               </div>
               <div className="modal-footer-actions">
                 <button type="button" className="btn btn-ghost" onClick={closeModal}>Cancel</button>
@@ -2649,9 +2676,8 @@ export default function InvoicesPage() {
                                   <Show when={(has) => has({ role: "org:admin" })}>
                                     <button
                                       type="button"
-                                      className={`notification-thumb-delete${
-                                        confirmDeleteAttachmentId === att.attachment_id ? " confirm" : ""
-                                      }`}
+                                      className={`notification-thumb-delete${confirmDeleteAttachmentId === att.attachment_id ? " confirm" : ""
+                                        }`}
                                       title={
                                         confirmDeleteAttachmentId === att.attachment_id
                                           ? "Click again to delete this attachment"

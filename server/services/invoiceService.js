@@ -32,6 +32,8 @@ function serializeInvoice(invoice, { hasReminders = false } = {}) {
         invoice_date: invoice.invoice_date,
         due_date: invoice.due_date,
         total_amount: invoice.total_amount,
+        vat_amount: invoice.vat_amount != null ? Number(invoice.vat_amount) : 0,
+        vat_percentage: invoice.vat_percentage != null ? Number(invoice.vat_percentage) : 0,
         invoice_status: getDisplayInvoiceStatus(invoice, hasReminders),
         payment_status: invoice.payment_status || 'awaiting',
         void_reason: invoice.void_reason || '',
@@ -148,12 +150,17 @@ export function normalizeInvoicePayload(body, { companyId, userId, internalUserI
     const normalizedItems = normalizeInvoiceItems(body.items);
     const totalAmount = Number(body.total_amount ?? normalizedItems.reduce((sum, item) => sum + item.subtotal, 0));
 
+    const vatPercentage = Number(body.vat_percentage ?? 0);
+    const vatAmount = Number(body.vat_amount ?? (vatPercentage > 0 ? (totalAmount * vatPercentage) / 100 : 0));
+
     return {
         client_id: body.customer_id,
         company_id: companyId,
         invoice_date: body.invoice_date || null,
         due_date: body.due_date || null,
         total_amount: totalAmount,
+        vat_amount: vatAmount,
+        vat_percentage: vatPercentage,
         invoice_status: normalizeInvoiceStatus(body.invoice_status),
         payment_status: normalizePaymentStatus(body.payment_status),
         void_reason: body.void_reason || null,

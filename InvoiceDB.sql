@@ -19,6 +19,7 @@ CREATE TABLE company (
   clerk_org_id TEXT UNIQUE,
   company_logo VARCHAR,
   default_template VARCHAR DEFAULT NULL,
+  vat_percentage NUMERIC(5, 2) DEFAULT 0.00,
   is_profile_complete BOOLEAN DEFAULT false,
   created_at TIMESTAMP DEFAULT now(),
   updated_at TIMESTAMP DEFAULT now()
@@ -94,6 +95,8 @@ CREATE TABLE invoices (
   invoice_date DATE,
   due_date DATE,
   total_amount DECIMAL,
+  vat_amount NUMERIC(10, 2) DEFAULT 0.00,
+  vat_percentage NUMERIC(5, 2) DEFAULT 0.00,
   invoice_status InvoiceStatus DEFAULT 'not sent',
   payment_status PaymentStatus DEFAULT 'awaiting',
   void_reason TEXT,

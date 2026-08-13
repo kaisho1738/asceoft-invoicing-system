@@ -291,3 +291,20 @@ export async function inviteMember(token, orgId, emailAddress) {
   });
   return handleResponse(response);
 }
+
+export async function fetchFinancialSettings(token, orgId) {
+  const response = await fetch(`${API_BASE}/company/financial`, {
+    headers: getHeaders(token, orgId)
+  });
+  return handleResponse(response);
+}
+
+export async function updateFinancialSettings(token, orgId, settingsData) {
+  const response = await fetch(`${API_BASE}/company/financial`, {
+    method: 'PUT',
+    headers: getHeaders(token, orgId, true),
+    body: JSON.stringify(settingsData)
+  });
+  return handleResponse(response);
+}
+

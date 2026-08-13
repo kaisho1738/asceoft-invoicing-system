@@ -192,3 +192,57 @@ export async function updateCompanyProfile(clerkUserId, profileData, orgId) {
     };
 }
 
+export async function getFinancialSettings(clerkUserId, orgId) {
+    const company_id = await getActiveCompanyId(orgId, clerkUserId);
+
+    const { data, error } = await supabase
+        .from('company')
+        .select('vat_percentage')
+        .eq('company_id', company_id)
+        .single();
+
+    if (error) {
+        if (error.code === 'PGRST116' || error.message?.includes('vat_percentage') || error.code === '42703') {
+            return { vat_percentage: 0 };
+        }
+        throw error;
+    }
+
+    return {
+        vat_percentage: data?.vat_percentage !== null && data?.vat_percentage !== undefined ? Number(data.vat_percentage) : 0,
+    };
+}
+
+export async function updateFinancialSettings(clerkUserId, settingsData, orgId) {
+    const company_id = await getActiveCompanyId(orgId, clerkUserId);
+
+    const vat_percentage = settingsData.vat_percentage ?? settingsData.tax_percentage;
+    const numericVat = Number(vat_percentage);
+
+    if (isNaN(numericVat) || numericVat < 0 || numericVat > 100) {
+        throw Object.assign(new Error('VAT percentage must be a valid number between 0 and 100'), { statusCode: 400 });
+    }
+
+    const { data, error } = await supabase
+        .from('company')
+        .update({
+            vat_percentage: numericVat,
+            updated_at: new Date().toISOString(),
+        })
+        .eq('company_id', company_id)
+        .select('vat_percentage')
+        .single();
+
+    if (error) {
+        if (error.code === '42703') {
+            throw Object.assign(new Error("vat_percentage column does not exist in DB table 'company' yet. Please run migration."), { statusCode: 500 });
+        }
+        throw error;
+    }
+
+    return {
+        vat_percentage: Number(data.vat_percentage),
+    };
+}
+
+

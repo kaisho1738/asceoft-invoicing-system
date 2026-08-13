@@ -54,8 +54,11 @@ export function getNormalizedInvoice(inv) {
     ? mappedItems.reduce((acc, item) => acc + item.total, 0)
     : Number(inv.total_amount);
 
-  const grandTotal = Number(inv.total_amount || subtotal);
-  const vat = inv.vat !== undefined ? Number(inv.vat) : 0;
+  const vatPercentage = Number(inv.vat_percentage);
+  const vatRaw = inv.vat_amount;
+  const vat = vatRaw != null ? Number(vatRaw) : (vatPercentage > 0 ? (subtotal * vatPercentage) / 100 : 0);
+
+  const grandTotal = Number(inv.total_amount);
 
   const client = inv.client || {};
   const billing = client.billinginformation?.[0] || {};
@@ -111,6 +114,8 @@ export function getNormalizedInvoice(inv) {
     items: mappedItems,
     subtotal,
     vat,
+    vatPercentage,
+    vat_percentage: vatPercentage,
     grandTotal,
   };
 }
@@ -364,7 +369,7 @@ export function MinimalPaper({ invoice, footerNote }) {
         <div className="ib-inv-totals-inner">
           <div className="ib-tot-row"><span className="ib-tot-label">Subtotal</span><span className="ib-tot-val">{fmt(invoice.subtotal)}</span></div>
           {invoice.vat > 0 && (
-            <div className="ib-tot-row"><span className="ib-tot-label">VAT (12%)</span><span className="ib-tot-val">{fmt(invoice.vat)}</span></div>
+            <div className="ib-tot-row"><span className="ib-tot-label">VAT ({invoice.vat_percentage}%)</span><span className="ib-tot-val">{fmt(invoice.vat)}</span></div>
           )}
           <div className="ib-tot-divider" />
           <div className="ib-tot-row grand"><span className="ib-tot-label">Total Due</span><span className="ib-tot-val">{fmt(invoice.grandTotal)}</span></div>
@@ -461,7 +466,7 @@ export function ClassicPaper({ invoice, footerNote }) {
         <div className="ib-inv-totals-inner">
           <div className="ib-tot-row"><span className="ib-tot-label">Subtotal</span><span className="ib-tot-val">{fmt(invoice.subtotal)}</span></div>
           {invoice.vat > 0 && (
-            <div className="ib-tot-row"><span className="ib-tot-label">VAT (12%)</span><span className="ib-tot-val">{fmt(invoice.vat)}</span></div>
+            <div className="ib-tot-row"><span className="ib-tot-label">VAT ({invoice.vat_percentage}%)</span><span className="ib-tot-val">{fmt(invoice.vat)}</span></div>
           )}
           <div className="ib-tot-divider" />
           <div className="ib-tot-row grand"><span className="ib-tot-label">Total Due</span><span className="ib-tot-val">{fmt(invoice.grandTotal)}</span></div>
@@ -618,7 +623,7 @@ export function FormalPaper({ invoice, footerNote = "" }) {
 
           {vat > 0 && (
             <div className="ib-formal-tot-row">
-              <span className="ib-formal-tot-label">VAT (12%)</span>
+              <span className="ib-formal-tot-label">VAT ({invoice.vat_percentage}%)</span>
               <span className="ib-formal-tot-value">{fmt(vat)}</span>
             </div>
           )}

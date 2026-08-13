@@ -8,6 +8,8 @@ import {
     updateDefaultTemplate,
     fetchCompanyProfile,
     updateCompanyProfile,
+    fetchFinancialSettings,
+    updateFinancialSettings,
     fetchClients,
     fetchAllInvoices,
     inviteMember,
@@ -701,6 +703,139 @@ function UserManagementTab() {
     );
 }
 
+function FinancialTab() {
+    const { getToken, orgId, orgRole } = useAuth();
+    const isSuperAdmin = orgRole === "org:super_admin" || !orgRole;
+    const [vatPercentage, setVatPercentage] = useState("0");
+    const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [feedback, setFeedback] = useState({ error: "", message: "" });
+
+    useEffect(() => {
+        let isMounted = true;
+        async function loadSettings() {
+            try {
+                setLoading(true);
+                const token = await getToken();
+                const data = await fetchFinancialSettings(token, orgId);
+                if (isMounted && data) {
+                    setVatPercentage(String(data.vat_percentage ?? 0));
+                }
+            } catch (err) {
+                console.error("Failed to load financial settings:", err);
+                if (isMounted) {
+                    setFeedback({ error: err.message, message: "" });
+                }
+            } finally {
+                if (isMounted) setLoading(false);
+            }
+        }
+        loadSettings();
+        return () => { isMounted = false; };
+    }, [getToken, orgId]);
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        setFeedback({ error: "", message: "" });
+
+        const parsedVat = parseFloat(vatPercentage);
+        if (isNaN(parsedVat) || parsedVat < 0 || parsedVat > 100) {
+            setFeedback({ error: "VAT percentage must be a valid number between 0 and 100.", message: "" });
+            return;
+        }
+
+        try {
+            setSaving(true);
+            const token = await getToken();
+            const res = await updateFinancialSettings(token, orgId, { vat_percentage: parsedVat });
+            setVatPercentage(String(res.vat_percentage ?? parsedVat));
+            setFeedback({ error: "", message: "Financial settings saved successfully!" });
+        } catch (err) {
+            console.error("Failed to update financial settings:", err);
+            setFeedback({ error: err.message, message: "" });
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    if (loading) {
+        return (
+            <div className="branding-tab-container" style={{ textAlign: "center", padding: "40px 0" }}>
+                <i className="ti ti-loader-2 spin" style={{ fontSize: 24, color: "#6b7280" }} />
+                <p style={{ marginTop: 8, color: "#6b7280" }}>Loading financial settings...</p>
+            </div>
+        );
+    }
+
+    return (
+        <div className="branding-tab-container" style={{ maxWidth: 640 }}>
+            {!isSuperAdmin && (
+                <div className="branding-alert" style={{ backgroundColor: "#fef3c7", border: "1px solid #f59e0b", color: "#92400e" }}>
+                    <i className="ti ti-lock" />
+                    <span>Read-only view: Only Super Admins can update financial settings.</span>
+                </div>
+            )}
+
+            {feedback.error && (
+                <div className="branding-alert branding-alert-error">
+                    <i className="ti ti-alert-circle" />
+                    <span>{feedback.error}</span>
+                </div>
+            )}
+
+            {feedback.message && (
+                <div className="branding-alert branding-alert-success">
+                    <i className="ti ti-circle-check" />
+                    <span>{feedback.message}</span>
+                </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="branding-section" style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+                <div className="branding-section-header">
+                    <div>
+                        <div className="branding-section-title">VAT Configuration</div>
+                        <div className="branding-section-desc">
+                            Set the default Value Added Tax (VAT) percentage applied to your invoices.
+                        </div>
+                    </div>
+                </div>
+
+                <div className="form-group">
+                    <label htmlFor="vat-percentage" style={{ display: "block", fontSize: 13, fontWeight: 500, marginBottom: 6, color: "#374151" }}>
+                        Value Added Tax (VAT) %
+                    </label>
+                    <div style={{ position: "relative", maxWidth: 240 }}>
+                        <input
+                            id="vat-percentage"
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            max="100"
+                            className="form-input"
+                            placeholder="e.g. 12"
+                            value={vatPercentage}
+                            onChange={(e) => setVatPercentage(e.target.value)}
+                            disabled={saving || !isSuperAdmin}
+                            required
+                        />
+                    </div>
+                </div>
+
+                <div style={{ paddingTop: 8 }}>
+                    <button
+                        type="submit"
+                        className="ib-btn ib-btn-primary"
+                        disabled={saving || !isSuperAdmin}
+                    >
+                        <i className={`ti ${saving ? "ti-loader-2 spin" : "ti-device-floppy"}`} />
+                        {saving ? "Saving Changes..." : "Save Changes"}
+                    </button>
+                </div>
+            </form>
+        </div>
+    );
+}
+
 export default function CompanyManagementPage() {
     const [activeTab, setActiveTab] = useState("branding");
 
@@ -745,6 +880,8 @@ export default function CompanyManagementPage() {
                                 <CompanyDetailsTab />
                             ) : activeTab === "user-management" ? (
                                 <UserManagementTab />
+                            ) : activeTab === "financial" ? (
+                                <FinancialTab />
                             ) : (
                                 <div className="settings-placeholder">
                                     <p>{current.title} settings content coming soon.</p>

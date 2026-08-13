@@ -144,5 +144,36 @@ router.post('/invite', requireAuth(), requireRole(['org:super_admin', 'org:admin
     }
 });
 
+// GET /api/company/financial
+router.get('/financial', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const settings = await companyService.getFinancialSettings(userId, orgId);
+        res.json(settings);
+    } catch (err) {
+        console.error('GET /api/company/financial error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
+// PUT /api/company/financial
+router.put('/financial', requireAuth(), requireRole(['org:super_admin']), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const settings = await companyService.updateFinancialSettings(userId, req.body, orgId);
+        res.json(settings);
+    } catch (err) {
+        console.error('PUT /api/company/financial error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
 
 export default router;
