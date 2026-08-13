@@ -77,11 +77,17 @@ export function getNormalizedInvoice(inv) {
     throw new Error("Invoice due date not found");
   }
 
+  const creator = inv.creator || inv.users || {};
+  const preparedBy = inv.prepared_by
+    || inv.preparedBy
+    || (creator.first_name || creator.last_name ? `${creator.first_name || ''} ${creator.last_name || ''}`.trim() : null);
+
   return {
     id: idStr,
     numericId,
     issueDate,
     dueDate,
+    preparedBy,
     footer: "Thank you for your business. Please remit by due date.",
     status,
     company: {
@@ -298,6 +304,7 @@ export function MinimalPaper({ invoice, footerNote }) {
           <div className="ib-inv-dates">
             <span>Issued: {invoice.issueDate}</span>
             <span>Due: {invoice.dueDate}</span>
+            {invoice.preparedBy && <span>Prepared By: {invoice.preparedBy}</span>}
           </div>
         </div>
       </div>
@@ -416,6 +423,7 @@ export function ClassicPaper({ invoice, footerNote }) {
           <div className="ib-party-detail">Issued: {invoice.issueDate}</div>
           <div className="ib-party-detail">Due: <strong>{invoice.dueDate}</strong></div>
           {invoice.paymentTerms && <div className="ib-party-detail">Terms: {invoice.paymentTerms}</div>}
+          {invoice.preparedBy && <div className="ib-party-detail">Prepared By: {invoice.preparedBy}</div>}
         </div>
       </div>
 
@@ -523,6 +531,15 @@ export function FormalPaper({ invoice, footerNote = "" }) {
             <div className="ib-formal-meta-value">{dueDate}</div>
           </div>
         </div>
+
+        {invoice.preparedBy && (
+          <div className="ib-inv-formal-meta-row" style={{ marginTop: 8 }}>
+            <div className="ib-formal-meta-item">
+              <label className="ib-formal-meta-label">Prepared By</label>
+              <div className="ib-formal-meta-value">{invoice.preparedBy}</div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ─── PARTIES ─── */}

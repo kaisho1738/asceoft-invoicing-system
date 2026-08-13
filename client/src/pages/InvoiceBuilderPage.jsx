@@ -342,6 +342,12 @@ export default function InvoiceBuilderPage() {
                     <label>Invoice Number</label>
                     <input type="text" value={invoice.id} readOnly />
                   </div>
+                  {invoice.preparedBy && (
+                    <div className="ib-form-group">
+                      <label>Prepared By</label>
+                      <input type="text" value={invoice.preparedBy} readOnly />
+                    </div>
+                  )}
                   <div className="ib-form-group">
                     <label>Footer / Notes</label>
                     <input

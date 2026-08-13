@@ -17,6 +17,8 @@ function serializeInvoice(invoice, { hasReminders = false } = {}) {
     const contact = client.contactpersons?.[0] || {};
     const billing = client.billinginformation?.[0] || {};
     const company = invoice.company || {};
+    const creator = invoice.users || {};
+    const preparedBy = `${creator.first_name || ''} ${creator.last_name || ''}`.trim();
     const sourceItems = invoice.items || invoice.invoiceitems || [];
     const items = sourceItems.map((item, index) => ({
         ...item,
@@ -35,6 +37,8 @@ function serializeInvoice(invoice, { hasReminders = false } = {}) {
         void_reason: invoice.void_reason || '',
         voided_at: invoice.voided_at || null,
         created_at: invoice.created_at || null,
+        created_by: invoice.created_by,
+        prepared_by: preparedBy,
         items,
         client_name: client.client_type === 'corporate' ? client.display_name || '' : `${contact.first_name || ''} ${contact.last_name || ''}`.trim(),
         client_email: billing.email || contact.email || '',
@@ -111,7 +115,7 @@ function normalizeInvoiceItems(items = []) {
         });
 }
 
-const VALID_INVOICE_STATUSES = new Set(['not sent','unpaid', 'paid', 'overdue', 'voided', 'written off']);
+const VALID_INVOICE_STATUSES = new Set(['not sent', 'unpaid', 'paid', 'overdue', 'voided', 'written off']);
 
 function normalizeInvoiceStatus(status) {
     if (!status || !String(status).trim()) {
@@ -466,7 +470,7 @@ export async function updatePaymentStatus(userId, invoiceId, paymentStatus, body
     } catch (err) {
         // Roll back the payment row so the invoice and payments stay consistent.
         if (createdPayment?.payment_id) {
-            await paymentService.deletePayment(createdPayment.payment_id).catch(() => {});
+            await paymentService.deletePayment(createdPayment.payment_id).catch(() => { });
         }
         throw err;
     }

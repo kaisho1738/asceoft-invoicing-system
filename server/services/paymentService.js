@@ -71,7 +71,7 @@ export function validatePaymentPayload(payload = {}) {
     proof_of_payment_url: payload.proof_of_payment_url || null,
   };
 }
-=
+
 export async function createPayment({ invoiceId, companyId, clerkUserId, paymentData }) {
   const { user_id } = await getDbUser(clerkUserId);
   const validated = validatePaymentPayload(paymentData);

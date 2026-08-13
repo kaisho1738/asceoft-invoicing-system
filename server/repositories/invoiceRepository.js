@@ -27,6 +27,10 @@ const INVOICE_SELECT = `
     quantity,
     unit_price,
     subtotal
+  ),
+  users!created_by (
+    first_name,
+    last_name
   )
 `;
 
