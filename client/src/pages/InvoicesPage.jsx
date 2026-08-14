@@ -265,6 +265,10 @@ function compareInvoicesBySort(a, b, sortBy, sortOrder) {
     const labelA = formatInvoiceStatus(getInvoiceStatus(a)).toLowerCase();
     const labelB = formatInvoiceStatus(getInvoiceStatus(b)).toLowerCase();
     if (labelA !== labelB) return labelA.localeCompare(labelB) * orderMult;
+  } else if (sortBy === "due_date") {
+    const dateA = a.due_date ? new Date(a.due_date).getTime() : 0;
+    const dateB = b.due_date ? new Date(b.due_date).getTime() : 0;
+    if (dateA !== dateB) return (dateA - dateB) * orderMult;
   } else {
     const dateA = a.created_at ? new Date(a.created_at).getTime() : (a.invoice_date ? new Date(a.invoice_date).getTime() : (a.invoice_id || 0));
     const dateB = b.created_at ? new Date(b.created_at).getTime() : (b.invoice_date ? new Date(b.invoice_date).getTime() : (b.invoice_id || 0));
@@ -417,6 +421,8 @@ export default function InvoicesPage() {
   const [sortOrder, setSortOrder] = useState("desc");
   const [draftSortBy, setDraftSortBy] = useState("created_at");
   const [draftSortOrder, setDraftSortOrder] = useState("desc");
+  const [expectedTimeframe, setExpectedTimeframe] = useState("7_days");
+  const [customExpectedDate, setCustomExpectedDate] = useState("");
   const [viewMode, setViewMode] = useState("list");
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
   const [selectedCalendarDay, setSelectedCalendarDay] = useState(null);
@@ -559,19 +565,31 @@ export default function InvoicesPage() {
     [invoices],
   );
 
-  const expectedIn7DaysTotal = useMemo(() => {
+  const expectedTotal = useMemo(() => {
     const today = todayISO();
-    const cutoff = addDaysISO(7);
+    let cutoff = "";
+    if (expectedTimeframe === "7_days") {
+      cutoff = addDaysISO(7);
+    } else if (expectedTimeframe === "30_days") {
+      cutoff = addDaysISO(30);
+    } else if (expectedTimeframe === "90_days") {
+      cutoff = addDaysISO(90);
+    } else if (expectedTimeframe === "custom") {
+      cutoff = customExpectedDate;
+    }
+
+    if (!cutoff) return 0;
+
     return invoices
       .filter((invoice) => {
         const dueDate = invoice.due_date;
         return Boolean(dueDate)
-          && dueDate > today
+          && dueDate >= today
           && dueDate <= cutoff
           && !["paid", "voided"].includes(invoice.invoice_status);
       })
       .reduce((sum, invoice) => sum + Number(invoice.total_amount || 0), 0);
-  }, [invoices]);
+  }, [invoices, expectedTimeframe, customExpectedDate]);
 
   const invoiceTotal = useMemo(
     () => lineItems.reduce((sum, item) => sum + getLineItemSubtotal(item), 0),
@@ -1276,8 +1294,52 @@ export default function InvoicesPage() {
             <div className="stat-value">{invoices.length}</div>
           </div>
           <div className="stat-card">
-            <div className="stat-label">Expected in 7 days</div>
-            <div className="stat-value">{formatCurrency(expectedIn7DaysTotal)}</div>
+            <div className="stat-label" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, flexWrap: "wrap" }}>
+              <span>Expected</span>
+              <select
+                value={expectedTimeframe}
+                onChange={(e) => setExpectedTimeframe(e.target.value)}
+                style={{
+                  fontSize: "11px",
+                  textTransform: "none",
+                  fontWeight: 500,
+                  letterSpacing: "normal",
+                  padding: "2px 6px",
+                  borderRadius: "4px",
+                  border: "1px solid var(--color-border)",
+                  background: "var(--color-surface-hover, transparent)",
+                  color: "var(--color-text-primary)",
+                  cursor: "pointer",
+                  outline: "none",
+                }}
+              >
+                <option value="7_days">in 7 days</option>
+                <option value="30_days">in 30 days</option>
+                <option value="90_days">in 90 days</option>
+                <option value="custom">Custom date</option>
+              </select>
+            </div>
+            {expectedTimeframe === "custom" && (
+              <div style={{ marginTop: 4, marginBottom: 6 }}>
+                <input
+                  type="date"
+                  value={customExpectedDate}
+                  onChange={(e) => setCustomExpectedDate(e.target.value)}
+                  min={todayISO()}
+                  style={{
+                    width: "100%",
+                    fontSize: "11.5px",
+                    padding: "3px 6px",
+                    borderRadius: "4px",
+                    border: "1px solid var(--color-border)",
+                    background: "var(--color-bg)",
+                    color: "var(--color-text-primary)",
+                    outline: "none",
+                  }}
+                />
+              </div>
+            )}
+            <div className="stat-value">{formatCurrency(expectedTotal)}</div>
           </div>
           <div className="stat-card">
             <div className="stat-label">Total Overdue</div>
@@ -2782,6 +2844,13 @@ export default function InvoicesPage() {
                   onClick={() => setDraftSortBy("status")}
                 >
                   <i className="ti ti-badge" /> Status
+                </button>
+                <button
+                  type="button"
+                  className={`filter-option-card${draftSortBy === "due_date" ? " selected" : ""}`}
+                  onClick={() => setDraftSortBy("due_date")}
+                >
+                  <i className="ti ti-clock" /> Due Date
                 </button>
               </div>
             </div>
