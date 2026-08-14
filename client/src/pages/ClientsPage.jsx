@@ -2163,14 +2163,16 @@ export default function ClientsPage() {
                           placeholder="Email address"
                         />
                       </div>
-                      <label className="primary-checkbox">
-                        <input
-                          type="checkbox"
-                          checked={cp.is_primary}
-                          onChange={(e) => updateContactPerson(cp.id, "is_primary", e.target.checked)}
-                        />
-                        <span>Primary contact person</span>
-                      </label>
+                      {clientForm.client_type === "corporate" && (
+                        <label className="primary-checkbox">
+                          <input
+                            type="checkbox"
+                            checked={cp.is_primary}
+                            onChange={(e) => updateContactPerson(cp.id, "is_primary", e.target.checked)}
+                          />
+                          <span>Primary contact person</span>
+                        </label>
+                      )}
                     </div>
                   )}
                 </div>

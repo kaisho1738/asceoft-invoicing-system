@@ -109,12 +109,19 @@ export async function createClient(userId, body, orgId) {
     const existingClients = await clientRepo.findAllByCompanyId(companyId);
     const { clientType, displayName } = validateClientPayload({ ...clientData, contact_persons }, existingClients);
 
+    const processedContacts = Array.isArray(contact_persons)
+        ? contact_persons.map((cp, idx) => ({
+            ...cp,
+            is_primary: clientType === 'individual' ? idx === 0 || cp.is_primary : cp.is_primary,
+          }))
+        : contact_persons;
+
     const client = await clientRepo.createFull({
         company_id: companyId,
         ...clientData,
         client_type: clientType,
         display_name: displayName,
-        contact_persons,
+        contact_persons: processedContacts,
         billing_info,
     });
 
@@ -133,11 +140,18 @@ export async function updateClient(userId, clientId, body, orgId) {
     const existingClients = await clientRepo.findAllByCompanyId(companyId);
     const { clientType, displayName } = validateClientPayload({ ...clientData, contact_persons }, existingClients, clientId);
 
+    const processedContacts = Array.isArray(contact_persons)
+        ? contact_persons.map((cp, idx) => ({
+            ...cp,
+            is_primary: clientType === 'individual' ? idx === 0 || cp.is_primary : cp.is_primary,
+          }))
+        : contact_persons;
+
     const updatedClient = await clientRepo.update(clientId, {
         ...clientData,
         client_type: clientType,
         display_name: displayName,
-        contact_persons,
+        contact_persons: processedContacts,
         billing_info,
     });
 
