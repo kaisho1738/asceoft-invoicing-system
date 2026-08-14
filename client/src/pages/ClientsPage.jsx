@@ -768,6 +768,47 @@ export default function ClientsPage() {
       return;
     }
 
+    const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+
+    if (client_type === "corporate" && trimmedDisplayName && !/^[a-zA-Z0-9\s&.,\-\/]+$/.test(trimmedDisplayName)) {
+      setError("Company name contains invalid characters. (Allowed: letters, numbers, spaces, &, ., ,, -, /)");
+      return;
+    }
+
+    const invalidNameContact = validContacts.find(
+      (cp) => !/^[\p{L}\s\-']+$/u.test(cp.first_name.trim()) || !/^[\p{L}\s\-']+$/u.test(cp.last_name.trim())
+    );
+    if (invalidNameContact) {
+      setError("Contact names can only contain letters, spaces, hyphens, and apostrophes");
+      return;
+    }
+
+    const invalidPhoneContact = validContacts.find(
+      (cp) => cp.phone_number.trim() && !/^[0-9+\s()\-]+$/.test(cp.phone_number.trim())
+    );
+    if (invalidPhoneContact) {
+      setError("Phone numbers can only contain numbers, spaces, +, parentheses, and hyphens");
+      return;
+    }
+
+    if (billing_info.tin.trim() && !/^[0-9\-]+$/.test(billing_info.tin.trim())) {
+      setError("TIN can only contain numbers and hyphens");
+      return;
+    }
+
+    const invalidContactEmail = validContacts.find(
+      (cp) => cp.email.trim() && !isValidEmail(cp.email.trim())
+    );
+    if (invalidContactEmail) {
+      setError("Please enter valid email addresses for all contact persons");
+      return;
+    }
+
+    if (billing_info.email.trim() && !isValidEmail(billing_info.email.trim())) {
+      setError("Please enter a valid billing email address");
+      return;
+    }
+
     const contactEmails = validContacts
       .map((cp) => normalizeText(cp.email))
       .filter(Boolean);

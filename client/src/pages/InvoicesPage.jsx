@@ -859,6 +859,21 @@ export default function InvoicesPage() {
       return;
     }
 
+    const oversizedDescription = lineItems.find((item) => String(item.description || "").length > 255);
+    if (oversizedDescription) {
+      setError("Item description cannot exceed 255 characters");
+      return;
+    }
+
+    const oversizedCharge = lineItems.find((item) =>
+      isServiceItem(item) &&
+      (item.additional_charges || []).some((charge) => String(charge.name || "").length > 255)
+    );
+    if (oversizedCharge) {
+      setError("Additional charge name cannot exceed 255 characters");
+      return;
+    }
+
     const incompleteLineItem = lineItems.find((item) => {
       const hasDescription = String(item.description || "").trim().length > 0;
       const hasProductValues = !isServiceItem(item) && (Number(item.quantity || 0) > 0 || Number(item.unit_price || 0) > 0);
@@ -2432,6 +2447,7 @@ export default function InvoicesPage() {
                           type="text"
                           placeholder="Item description"
                           value={item.description}
+                          maxLength={255}
                           onChange={(e) => updateLineItem(index, "description", e.target.value)}
                           disabled={editingInvoiceId && !canEditSelectedInvoice}
                         />
@@ -2511,6 +2527,7 @@ export default function InvoicesPage() {
                                       type="text"
                                       placeholder="Charge name"
                                       value={charge.name}
+                                      maxLength={255}
                                       onChange={(e) =>
                                         updateAdditionalCharge(index, chargeIndex, "name", e.target.value)
                                       }
