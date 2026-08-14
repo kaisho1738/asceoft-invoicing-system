@@ -251,6 +251,12 @@ function formatInvoiceStatus(status) {
   return status || "Not Sent";
 }
 
+function statusClassSuffix(status) {
+  return String(status || "")
+    .toLowerCase()
+    .replace(/\s+/g, "-");
+}
+
 function getStatusSortRank(status) {
   return STATUS_SORT_ORDER[status] ?? Number.MAX_SAFE_INTEGER;
 }
@@ -315,6 +321,9 @@ function isSameCalendarDay(dateValue, dayDate) {
 function getInvoiceStatus(invoice) {
   if (!invoice?.invoice_status) {
     throw new Error(`Invoice status missing for invoice ${invoice?.invoice_id || "unknown"}`);
+  }
+  if (invoice.invoice_status === "unpaid" && invoice.due_date && getDateKey(invoice.due_date) < todayISO()) {
+    return "overdue";
   }
   return invoice.invoice_status;
 }
@@ -506,10 +515,10 @@ export default function InvoicesPage() {
   const filteredInvoices = useMemo(() => {
     let list = [...invoices];
     if (!showWrittenOff) {
-      list = list.filter((inv) => inv.invoice_status !== "written off");
+      list = list.filter((inv) => getInvoiceStatus(inv) !== "written off");
     }
     if (viewMode === "calendar" && sortBy === "status") {
-      list = list.filter((inv) => calendarStatusFilters.includes(inv.invoice_status));
+      list = list.filter((inv) => calendarStatusFilters.includes(getInvoiceStatus(inv)));
     }
     if (searchQuery.trim()) {
       list = list.filter((inv) => matchesInvoiceSearch(inv, searchQuery));
@@ -1639,14 +1648,14 @@ export default function InvoicesPage() {
                           && selectedCalendarDay.getDate() === day.getDate(),
                         );
 
-                        const dayStatusCounts = ["paid", "overdue", "unpaid", "voided"]
+                        const dayStatusCounts = ["paid", "overdue", "unpaid", "not sent", "voided", "written off"]
                           .map((status) => ({
                             status,
-                            count: dayInvoices.filter((invoice) => invoice.invoice_status === status).length,
+                            count: dayInvoices.filter((invoice) => getInvoiceStatus(invoice) === status).length,
                           }))
                           .filter((entry) => entry.count > 0);
-                        const hasOverdueInvoice = dayInvoices.some((invoice) => invoice.invoice_status === "overdue");
-                        const hasDueInvoice = dayInvoices.some((invoice) => ["not sent", "unpaid"].includes(invoice.invoice_status));
+                        const hasOverdueInvoice = dayInvoices.some((invoice) => getInvoiceStatus(invoice) === "overdue");
+                        const hasDueInvoice = dayInvoices.some((invoice) => ["not sent", "unpaid"].includes(getInvoiceStatus(invoice)));
                         const dayCountClass = hasOverdueInvoice
                           ? "has-overdue"
                           : hasDueInvoice
@@ -1676,7 +1685,7 @@ export default function InvoicesPage() {
                               {dayStatusCounts.map(({ status, count }) => (
                                 <span
                                   key={status}
-                                  className={`calendar-dot dot-${status}`}
+                                  className={`calendar-dot dot-${statusClassSuffix(status)}`}
                                   title={`${formatInvoiceStatus(status)}: ${count}`}
                                 >
                                   {count}
@@ -1718,8 +1727,8 @@ export default function InvoicesPage() {
                         >
                           <div className="calendar-invoice-chip-top">
                             <span className="calendar-invoice-id">{formatInvoiceId(invoice.invoice_id)}</span>
-                            <span className={`badge ${statusBadgeClass(invoice.invoice_status)}`}>
-                              {formatInvoiceStatus(invoice.invoice_status)}
+                            <span className={`badge ${statusBadgeClass(getInvoiceStatus(invoice))}`}>
+                              {formatInvoiceStatus(getInvoiceStatus(invoice))}
                             </span>
                           </div>
                           <div className="calendar-invoice-chip-meta">

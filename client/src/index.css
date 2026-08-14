@@ -958,8 +958,18 @@ button {
   color: #1f2937;
 }
 
+.calendar-dot.dot-not-sent {
+  background: #94a3b8;
+  color: #0f172a;
+}
+
 .calendar-dot.dot-voided {
   background: #6b7280;
+  color: #ffffff;
+}
+
+.calendar-dot.dot-written-off {
+  background: #7f1d1d;
   color: #ffffff;
 }
 
