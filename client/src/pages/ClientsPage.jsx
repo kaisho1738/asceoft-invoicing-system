@@ -1954,7 +1954,7 @@ export default function ClientsPage() {
                   disabled={!isAdminOrSuperAdmin}
                   title={isAdminOrSuperAdmin ? "" : "Only Admins can archive clients"}
                 >
-                  <i className="ti ti-trash" /> Delete Client
+                  <i className="ti ti-trash" /> Archive Client
                 </button>
               )}
               <button type="button" className="panel-btn panel-btn-primary" onClick={() => openEditClientModal(selectedClient)}>
@@ -1970,7 +1970,7 @@ export default function ClientsPage() {
       }}>
         <div className="modal modal-confirm">
           <div className="modal-header">
-            <h2>Delete Client</h2>
+            <h2>Archine Client</h2>
             <button type="button" className="panel-close" onClick={closeDeleteConfirm}>
               <i className="ti ti-x" style={{ fontSize: 15 }} />
             </button>
@@ -1985,7 +1985,7 @@ export default function ClientsPage() {
           <div className="modal-footer">
             <button type="button" className="btn btn-ghost" onClick={closeDeleteConfirm}>Cancel</button>
             <button type="button" className="btn btn-danger" onClick={confirmDeleteClient}>
-              <i className="ti ti-trash" /> Delete Client
+              <i className="ti ti-trash" /> Archive Client
             </button>
           </div>
         </div>
