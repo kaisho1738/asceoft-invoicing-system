@@ -354,52 +354,66 @@ export async function sendInvoice(userId, invoiceId, body = {}, orgId) {
     const invoiceLabel = formatInvoiceLabelForSend(invoiceId);
     const dueDate = existingInvoice.due_date;
     const invoiceMessageId = reminderService.buildInvoiceMessageId(invoiceId);
-
-    await sendEmail({
-        to: clientEmail,
-        subject: `Invoice ${invoiceLabel} from ${companyName}`,
-        html: actualInvoice({ clientName, invoiceLabel, dueDate, companyName }),
-        messageId: invoiceMessageId,
-        attachments: [
-            {
-                filename: attachment.filename,
-                content: attachment.content,
-                encoding: 'base64',
-                contentType: attachment.contentType,
-            },
-        ],
-    });
-
     const invoiceItems = existingInvoice.items || existingInvoice.invoiceitems || [];
-    const hasReminders = (await reminderRepo.findByInvoiceId(invoiceId)).length > 0;
+    let sentReminder = null;
 
-    // Track the invoice send as a reminder-type row so client replies to the
-    // invoice email are captured by the reply poller (Message-ID lookup) and
-    // surface in the invoice's notifications.
-    const sentReminder = await reminderRepo.create({
-        invoice_id: invoiceId,
-        reminder_type: 'invoice',
-        status: 'sent',
-        recipient_email: clientEmail,
-        sent_at: new Date().toISOString(),
-    });
-    await reminderRepo.updateMessageId(sentReminder.reminder_id, invoiceMessageId);
+    try {
+        await sendEmail({
+            to: clientEmail,
+            subject: `Invoice ${invoiceLabel} from ${companyName}`,
+            html: actualInvoice({ clientName, invoiceLabel, dueDate, companyName }),
+            messageId: invoiceMessageId,
+            attachments: [
+                {
+                    filename: attachment.filename,
+                    content: attachment.content,
+                    encoding: 'base64',
+                    contentType: attachment.contentType,
+                },
+            ],
+        });
 
-    const updatedInvoice = await invoiceRepo.update(invoiceId, {
-        client_id: existingInvoice.client_id,
-        company_id: existingInvoice.company_id,
-        invoice_date: existingInvoice.invoice_date,
-        due_date: existingInvoice.due_date,
-        total_amount: existingInvoice.total_amount,
-        invoice_status: existingInvoice.invoice_status === 'not sent' ? 'unpaid' : existingInvoice.invoice_status,
-        void_reason: existingInvoice.void_reason,
-        voided_at: existingInvoice.voided_at,
-        created_by: existingInvoice.created_by,
-        updated_by: internalUserId,
-        items: invoiceItems,
-    });
+        // Track the invoice send as a reminder-type row so client replies to the
+        // invoice email are captured by the reply poller (Message-ID lookup) and
+        // surface in the invoice's notifications.
+        sentReminder = await reminderRepo.create({
+            invoice_id: invoiceId,
+            reminder_type: 'invoice',
+            status: 'sent',
+            recipient_email: clientEmail,
+            sent_at: new Date().toISOString(),
+        });
+        await reminderRepo.updateMessageId(sentReminder.reminder_id, invoiceMessageId);
 
-    return serializeInvoice({ ...updatedInvoice, items: invoiceItems }, { hasReminders });
+        const updatedInvoice = await invoiceRepo.update(invoiceId, {
+            client_id: existingInvoice.client_id,
+            company_id: existingInvoice.company_id,
+            invoice_date: existingInvoice.invoice_date,
+            due_date: existingInvoice.due_date,
+            total_amount: existingInvoice.total_amount,
+            invoice_status: existingInvoice.invoice_status === 'not sent' ? 'unpaid' : existingInvoice.invoice_status,
+            void_reason: existingInvoice.void_reason,
+            voided_at: existingInvoice.voided_at,
+            created_by: existingInvoice.created_by,
+            updated_by: internalUserId,
+            items: invoiceItems,
+        });
+
+        const hasReminders = (await reminderRepo.findByInvoiceId(invoiceId)).length > 0;
+        return serializeInvoice({ ...updatedInvoice, items: invoiceItems }, { hasReminders });
+    } catch (err) {
+        const errorMessage = err?.message || 'Failed to send invoice email';
+        if (!sentReminder) {
+            await reminderRepo.create({
+                invoice_id: invoiceId,
+                reminder_type: 'invoice',
+                status: 'failed',
+                recipient_email: clientEmail,
+                sent_at: new Date().toISOString(),
+            });
+        }
+        throw Object.assign(new Error(errorMessage), { statusCode: err?.statusCode || 400 });
+    }
 }
 
 export async function getInvoiceById(userId, invoiceId, orgId) {

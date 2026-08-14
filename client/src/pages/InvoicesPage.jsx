@@ -85,9 +85,31 @@ function formatReplySource(replyType) {
   return replyType === "invoice" ? "Re: Invoice" : "Re: Reminder";
 }
 
+function isValidEmail(value) {
+  return Boolean(value) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value).trim());
+}
+
+function getReminderStatus(reminder) {
+  if (reminder.status === "failed") return "FAILED";
+  if (reminder.status === "sent" && !reminder.message_id) return "FAILED";
+  if (reminder.status === "sent" && reminder.recipient_email && !isValidEmail(reminder.recipient_email)) return "FAILED";
+  if (reminder.status === "pending") return "Pending";
+  if (reminder.status === "sent") return "Sent";
+  return reminder.status || "Unknown";
+}
+
+function getReminderErrorMessage(reminder) {
+  if (reminder.error_message) return reminder.error_message;
+  if (reminder.status === "failed") return "Delivery failed";
+  if (reminder.status === "sent" && !reminder.message_id) return "Invalid email address";
+  if (reminder.recipient_email && !isValidEmail(reminder.recipient_email)) return "Invalid email address";
+  return "";
+}
+
 function formatReminderStatus(status) {
   if (status === "sent") return "Sent";
   if (status === "pending") return "Pending";
+  if (status === "failed") return "FAILED";
   return status || "Unknown";
 }
 
@@ -2708,19 +2730,28 @@ export default function InvoicesPage() {
                       <div className="reminder-menu-empty">Loading reminder history...</div>
                     ) : reminderMenuHistory.length > 0 ? (
                       <div className="reminder-history-list">
-                        {reminderMenuHistory.map((reminder) => (
-                          <div key={reminder.reminder_id} className="reminder-history-item">
-                            <div className="reminder-history-topline">
-                              <strong>{formatReminderLabel(reminder.reminder_type)}</strong>
-                              <span className={`reminder-status reminder-status-${reminder.status}`}>
-                                {formatReminderStatus(reminder.status)}
-                              </span>
+                        {reminderMenuHistory.map((reminder) => {
+                          const displayStatus = getReminderStatus(reminder);
+                          const errorMessage = getReminderErrorMessage(reminder);
+                          const badgeClass = displayStatus === "FAILED" ? "failed" : reminder.status || "pending";
+
+                          return (
+                            <div key={reminder.reminder_id} className="reminder-history-item">
+                              <div className="reminder-history-topline">
+                                <strong>{formatReminderLabel(reminder.reminder_type)}</strong>
+                                <span className={`reminder-status reminder-status-${badgeClass}`}>
+                                  {displayStatus}
+                                </span>
+                              </div>
+                              <div className="reminder-history-meta">
+                                {formatReminderTimestamp(reminder)} · {reminder.recipient_email}
+                              </div>
+                              {errorMessage && (
+                                <div className="reminder-history-error">{errorMessage}</div>
+                              )}
                             </div>
-                            <div className="reminder-history-meta">
-                              {formatReminderTimestamp(reminder)} · {reminder.recipient_email}
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     ) : (
                       <div className="reminder-menu-empty">No reminders have been sent yet.</div>
