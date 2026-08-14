@@ -1245,14 +1245,13 @@ export default function InvoicesPage() {
 
       const result = await voidInvoice(token, orgId, invoice.invoice_id, { void_reason: trimmedReason });
       setInvoices((prev) => [
-        result.replacement_invoice,
         result.voided_invoice,
         ...prev.filter((inv) => inv.invoice_id !== invoice.invoice_id),
       ]);
       if (selectedInvoice?.invoice_id === invoice.invoice_id) {
         setSelectedInvoice(result.voided_invoice);
       }
-      setMessage(`Invoice ${formatInvoiceId(invoice.invoice_id)} voided and replacement created`);
+      setMessage(`Invoice ${formatInvoiceId(invoice.invoice_id)} voided`);
       setError("");
       closeVoidMenu();
       if (selectedInvoice?.invoice_id === invoice.invoice_id) {

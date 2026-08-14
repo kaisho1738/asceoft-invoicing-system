@@ -288,36 +288,28 @@ export async function voidInvoice(userId, invoiceId, body = {}, orgId) {
     const internalUserId = await getUserInternalId(userId);
     const voidReason = String(body.void_reason || body.voidReason || '').trim();
     const invoiceItems = existingInvoice.items || existingInvoice.invoiceitems || [];
+    const zeroedItems = invoiceItems.map(item => ({
+        ...item,
+        unit_price: 0,
+        subtotal: 0,
+    }));
 
     const voidedInvoice = await invoiceRepo.update(invoiceId, {
         client_id: existingInvoice.client_id,
         company_id: existingInvoice.company_id,
         invoice_date: existingInvoice.invoice_date,
         due_date: existingInvoice.due_date,
-        total_amount: existingInvoice.total_amount,
+        total_amount: 0,
         invoice_status: 'voided',
         void_reason: voidReason,
         voided_at: new Date().toISOString(),
         created_by: existingInvoice.created_by,
         updated_by: internalUserId,
-        items: invoiceItems,
-    });
-
-    const replacementInvoice = await invoiceRepo.create({
-        client_id: existingInvoice.client_id,
-        company_id: existingInvoice.company_id,
-        invoice_date: existingInvoice.invoice_date,
-        due_date: existingInvoice.due_date,
-        total_amount: existingInvoice.total_amount,
-        invoice_status: 'not sent',
-        created_by: internalUserId,
-        updated_by: internalUserId,
-        items: invoiceItems,
+        items: zeroedItems,
     });
 
     return {
-        voided_invoice: serializeInvoice({ ...voidedInvoice, items: invoiceItems }, { hasReminders }),
-        replacement_invoice: serializeInvoice({ ...replacementInvoice, items: invoiceItems }, { hasReminders: false }),
+        voided_invoice: serializeInvoice({ ...voidedInvoice, items: zeroedItems }, { hasReminders }),
     };
 }
 
