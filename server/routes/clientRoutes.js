@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getAuth, requireAuth, requireRole } from '../auth.js';
 import * as clientService from '../services/clientService.js';
 import * as invoiceService from '../services/invoiceService.js';
+import * as reminderService from '../services/reminderService.js';
 import multer from 'multer';
 import * as clientDocumentService from '../services/clientDocumentService.js';
 
@@ -169,6 +170,23 @@ router.post('/:customerId/write-off-invoices', requireAuth(), requireRole(['org:
         res.json(writtenOff);
     } catch (err) {
         console.error('POST /api/clients/:customerId/write-off-invoices error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
+// POST /api/clients/:customerId/send-archive-reminder
+router.post('/:customerId/send-archive-reminder', requireAuth(), requireRole(['org:super_admin', 'org:admin']), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const customerId = Number(req.params.customerId);
+        const result = await reminderService.sendArchiveReminder(userId, customerId, orgId, req.body || {});
+        res.json(result);
+    } catch (err) {
+        console.error('POST /api/clients/:customerId/send-archive-reminder error:', err);
         res.status(err.statusCode || 500).json({ message: err.message });
     }
 });

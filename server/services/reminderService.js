@@ -1,8 +1,9 @@
 import supabase from '../supabase.js';
 import * as invoiceRepo from '../repositories/invoiceRepository.js';
 import * as reminderRepo from '../repositories/reminderRepository.js';
+import * as clientRepo from '../repositories/clientRepository.js';
 import { sendEmail, getFromAddress } from '../config/email.js';
-import { invoiceReminder } from './emailTemplates.js';
+import { invoiceReminder, archiveReminder } from './emailTemplates.js';
 import { getActiveCompanyId } from '../utils/companyHelper.js';
 
 const REMINDER_TYPE_MAP = {
@@ -50,6 +51,21 @@ export function getInvoiceRecipientEmail(invoice) {
 
 export function getInvoiceClientName(invoice) {
     const client = invoice.client || {};
+    if (client.client_type === 'corporate') {
+        return client.display_name || '';
+    }
+    const contact = client.contactpersons?.[0] || {};
+    return `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || 'Valued Client';
+}
+
+export function getClientRecipientEmail(client) {
+    const contact = client.contactpersons?.[0] || {};
+    const billing = client.billinginformation?.[0] || {};
+    return billing.email || contact.email || '';
+}
+
+export function getClientDisplayName(client) {
+    if (!client) return 'Valued Client';
     if (client.client_type === 'corporate') {
         return client.display_name || '';
     }
@@ -180,4 +196,80 @@ export async function createInvoiceReminder(userId, invoiceId, body, orgId) {
     }
 
     return serialized;
+}
+
+const DEFAULT_ARCHIVE_DEADLINE_DAYS = 7;
+
+function addDaysToISO(days) {
+    return new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+}
+
+
+// Sends a pre-archive notice to a client's primary contact
+export async function sendArchiveReminder(userId, clientId, orgId, options = {}) {
+    const companyId = await getUserCompanyId(userId, orgId);
+    const client = await clientRepo.findById(clientId);
+
+    if (!client || client.company_id !== companyId) {
+        throw Object.assign(new Error('Client not found'), { statusCode: 404 });
+    }
+
+    const invoices = await invoiceRepo.findByClientId(clientId);
+    const unpaidInvoices = invoices.filter((inv) =>
+        !['paid', 'voided', 'written off'].includes(String(inv.invoice_status || '').toLowerCase())
+    );
+
+    if (unpaidInvoices.length === 0) {
+        throw Object.assign(
+            new Error('This client has no unpaid invoices to remind about'),
+            { statusCode: 400 }
+        );
+    }
+
+    const companyName = await getCompanyName(companyId);
+    const clientName = getClientDisplayName(client);
+    const recipientEmail = getClientRecipientEmail(client);
+
+    if (!recipientEmail) {
+        throw Object.assign(
+            new Error('Client has no email address to send the archive reminder to'),
+            { statusCode: 400 }
+        );
+    }
+
+    const totalAmount = unpaidInvoices.reduce((sum, inv) => sum + (Number(inv.total_amount) || 0), 0);
+    const totalAmountLabel = formatCurrency(totalAmount);
+
+    const deadlineDays = Number(options.deadline_days ?? DEFAULT_ARCHIVE_DEADLINE_DAYS);
+    const deadlineDate = formatDisplayDate(addDaysToISO(deadlineDays));
+
+    const reminderInvoices = unpaidInvoices.map((inv) => ({
+        invoiceLabel: formatInvoiceLabel(inv.invoice_id),
+        dueDate: formatDisplayDate(inv.due_date),
+        amountLabel: formatCurrency(inv.total_amount),
+    }));
+
+    const messageId = buildMessageId('archive-reminder', clientId);
+
+    await sendEmail({
+        to: recipientEmail,
+        subject: `Important: Your data with ${companyName} will be archived`,
+        html: archiveReminder({
+            clientName,
+            companyName,
+            unpaidInvoices: reminderInvoices,
+            totalAmountLabel,
+            deadlineDate,
+        }),
+        messageId,
+    });
+
+    return {
+        client_id: clientId,
+        recipient_email: recipientEmail,
+        unpaid_invoice_count: unpaidInvoices.length,
+        total_amount: totalAmount,
+        deadline_date: deadlineDate,
+        message_id: messageId,
+    };
 }

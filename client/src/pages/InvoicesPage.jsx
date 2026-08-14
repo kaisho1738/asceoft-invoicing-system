@@ -441,9 +441,9 @@ export default function InvoicesPage() {
       }
       setMessage(
         targetPaymentStatus === "approved"
-          ? "Payment approved — email sent to client"
+          ? "Payment approved. Email sent to client"
           : targetPaymentStatus === "rejected"
-            ? "Payment rejected — email sent to client"
+            ? "Payment rejected. Email sent to client"
             : "Payment status updated"
       );
       return true;

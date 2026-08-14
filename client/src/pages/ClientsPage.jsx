@@ -17,6 +17,7 @@ import {
   voidInvoice,
   writeOffClientInvoices,
   unarchiveClient,
+  sendArchiveReminder,
 } from "../api";
 import { TEMPLATES, TemplateCard } from "../components/templates/InvoiceTemplates";
 import AppShell from "../components/AppShell";
@@ -903,7 +904,10 @@ export default function ClientsPage() {
     if (!deleteTargetClient) return;
     try {
       setSendingReminder(true);
-      setMessage(`Reminder notification sent for ${getDisplayName(deleteTargetClient)}`);
+      const token = await getToken();
+      if (!token) throw new Error("Unable to load session");
+      await sendArchiveReminder(token, orgId, deleteTargetClient.customer_id);
+      setMessage(`Archive reminder sent to ${getDisplayName(deleteTargetClient)}`);
       setError("");
     } catch (err) {
       setError(err.message || "Failed to send reminder");
@@ -2645,7 +2649,9 @@ export default function ClientsPage() {
                       </div>
                     </div>
                     <p style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 16 }}>
-                      You can write off all unpaid invoices for this client or send a payment reminder to their primary contact.
+                      You can write off all unpaid invoices for this client, or send an email to their primary contact
+                      notifying them that their data will be archived and any unpaid invoices will be written off if
+                      payment is not made by the deadline.
                     </p>
                   </div>
                 )}

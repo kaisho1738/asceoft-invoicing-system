@@ -90,6 +90,15 @@ export async function writeOffClientInvoices(token, orgId, customerId, reason) {
   return handleResponse(response);
 }
 
+export async function sendArchiveReminder(token, orgId, customerId, options = {}) {
+  const response = await fetch(`${API_BASE}/clients/${customerId}/send-archive-reminder`, {
+    method: 'POST',
+    headers: getHeaders(token, orgId, true),
+    body: JSON.stringify(options)
+  });
+  return handleResponse(response);
+}
+
 export async function fetchInvoices(token, orgId, customerId) {
   const response = await fetch(`${API_BASE}/clients/${customerId}/invoices`, {
     headers: getHeaders(token, orgId)
