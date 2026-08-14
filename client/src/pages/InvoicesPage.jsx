@@ -2175,17 +2175,10 @@ export default function InvoicesPage() {
                     disabled={!canVoidInvoice(voidMenuInvoice)}
                   />
                 </div>
-                <div className="plan-hint">
-                  Voiding preserves this invoice and creates a replacement copy with the same details.
-                </div>
               </>
             )}
           </div>
           <div className="modal-footer modal-footer-split">
-            <div className="invoice-total-row">
-              <span>Void Action</span>
-              <strong>Replacement invoice will be created</strong>
-            </div>
             <div className="modal-footer-actions">
               <button type="button" className="btn btn-ghost" onClick={closeVoidMenu}>Cancel</button>
               <button
