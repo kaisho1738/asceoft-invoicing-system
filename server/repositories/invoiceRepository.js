@@ -44,6 +44,17 @@ export async function findAllByCompanyId(companyId) {
     return data || [];
 }
 
+export async function markPastDueUnpaidAsOverdueByCompanyId(companyId, today) {
+    const { error } = await supabase
+        .from('invoices')
+        .update({ invoice_status: 'overdue' })
+        .eq('company_id', companyId)
+        .eq('invoice_status', 'unpaid')
+        .lt('due_date', today);
+
+    if (error) throw error;
+}
+
 export async function findById(invoiceId) {
     const { data, error } = await supabase
         .from('invoices')
@@ -63,6 +74,17 @@ export async function findByClientId(clientId) {
 
     if (error) throw error;
     return data || [];
+}
+
+export async function markPastDueUnpaidAsOverdueByClientId(clientId, today) {
+    const { error } = await supabase
+        .from('invoices')
+        .update({ invoice_status: 'overdue' })
+        .eq('client_id', clientId)
+        .eq('invoice_status', 'unpaid')
+        .lt('due_date', today);
+
+    if (error) throw error;
 }
 
 export async function create(invoiceData) {

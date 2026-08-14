@@ -173,6 +173,7 @@ export function normalizeInvoicePayload(body, { companyId, userId, internalUserI
 
 export async function getInvoices(userId, orgId) {
     const companyId = await getUserCompanyId(userId, orgId);
+    await invoiceRepo.markPastDueUnpaidAsOverdueByCompanyId(companyId, todayISO());
     const invoices = await invoiceRepo.findAllByCompanyId(companyId);
     const reminders = await Promise.all(
         invoices.map(async (invoice) => ({
@@ -197,6 +198,7 @@ export async function getClientInvoices(userId, clientId, orgId) {
         throw Object.assign(new Error('Client not found'), { statusCode: 404 });
     }
 
+    await invoiceRepo.markPastDueUnpaidAsOverdueByClientId(clientId, todayISO());
     const invoices = await invoiceRepo.findByClientId(clientId);
     const reminders = await Promise.all(
         invoices.map(async (invoice) => ({
