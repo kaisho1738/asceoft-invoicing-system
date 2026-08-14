@@ -303,6 +303,8 @@ export default function InvoiceBuilderPage() {
           <button
             className="ib-btn ib-btn-primary"
             onClick={() => handleSendInvoice()}
+            disabled={invoice.status === "paid"}
+            title={invoice.status === "paid" ? "Cannot send a paid invoice" : undefined}
           >
             <i className="ti ti-send" aria-hidden="true" /> Send Invoice
           </button>

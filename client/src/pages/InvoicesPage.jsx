@@ -363,7 +363,7 @@ function canVoidInvoice(invoice) {
 function canSendReminder(invoice) {
   if (!invoice) return false;
   const status = getInvoiceStatus(invoice);
-  return status !== "not sent" && status !== "voided" && status !== "written off";
+  return status !== "not sent" && status !== "voided" && status !== "written off" && status !== "paid";
 }
 
 export default function InvoicesPage() {
