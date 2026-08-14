@@ -130,9 +130,8 @@ export function archiveReminder({ clientName, companyName, unpaidInvoices, total
             </table>
 
             <div class="actions">
-                <div class="actions-label">What you need to do</div>
-                Please arrange payment before <strong>${deadlineDate}</strong> to avoid the write-off of your outstanding balance(s).
-                If you have already made a payment or believe this notice is a mistake, please contact our billing team right away.
+                <div class="actions-label">Notice</div>
+                You have <strong>${count} unpaid invoice${count === 1 ? '' : 's'}</strong> with <strong>${displayCompany}</strong>. Your data is being archived. All invoice data will be written off. If you think this is a mistake, please contact our billing team right away.
             </div>
 
             <div class="body-text">
