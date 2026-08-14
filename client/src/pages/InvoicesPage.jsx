@@ -59,6 +59,15 @@ const STATUS_SORT_ORDER = {
   voided: 4,
 };
 
+const INVOICE_STATUS_FILTER_OPTIONS = [
+  { value: "not sent", label: "Not Sent" },
+  { value: "unpaid", label: "Unpaid" },
+  { value: "overdue", label: "Overdue" },
+  { value: "paid", label: "Paid" },
+  { value: "voided", label: "Voided" },
+  { value: "written off", label: "Written Off" },
+];
+
 function formatReminderLabel(reminderType) {
   if (reminderType === "invoice") {
     return "Invoice sent";
@@ -427,10 +436,17 @@ export default function InvoicesPage() {
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
   const [selectedCalendarDay, setSelectedCalendarDay] = useState(null);
   const [showWrittenOff, setShowWrittenOff] = useState(false);
+  const [calendarStatusFilters, setCalendarStatusFilters] = useState(
+    INVOICE_STATUS_FILTER_OPTIONS.map((option) => option.value),
+  );
+  const [draftCalendarStatusFilters, setDraftCalendarStatusFilters] = useState(
+    INVOICE_STATUS_FILTER_OPTIONS.map((option) => option.value),
+  );
 
   function openFilterModal() {
     setDraftSortBy(sortBy);
     setDraftSortOrder(sortOrder);
+    setDraftCalendarStatusFilters(calendarStatusFilters);
     setFilterModalOpen(true);
   }
 
@@ -447,15 +463,26 @@ export default function InvoicesPage() {
   function handleApplyFilter() {
     setSortBy(draftSortBy);
     setSortOrder(draftSortOrder);
+    setCalendarStatusFilters(draftCalendarStatusFilters);
     setFilterModalOpen(false);
   }
 
   function handleResetFilter() {
     setDraftSortBy("created_at");
     setDraftSortOrder("desc");
+    setDraftCalendarStatusFilters(INVOICE_STATUS_FILTER_OPTIONS.map((option) => option.value));
     setSortBy("created_at");
     setSortOrder("desc");
+    setCalendarStatusFilters(INVOICE_STATUS_FILTER_OPTIONS.map((option) => option.value));
     setFilterModalOpen(false);
+  }
+
+  function toggleDraftCalendarStatus(status) {
+    setDraftCalendarStatusFilters((prev) =>
+      prev.includes(status)
+        ? prev.filter((value) => value !== status)
+        : [...prev, status],
+    );
   }
 
   useEffect(() => {
@@ -481,6 +508,9 @@ export default function InvoicesPage() {
     if (!showWrittenOff) {
       list = list.filter((inv) => inv.invoice_status !== "written off");
     }
+    if (viewMode === "calendar" && sortBy === "status") {
+      list = list.filter((inv) => calendarStatusFilters.includes(inv.invoice_status));
+    }
     if (searchQuery.trim()) {
       list = list.filter((inv) => matchesInvoiceSearch(inv, searchQuery));
     }
@@ -488,7 +518,7 @@ export default function InvoicesPage() {
     list.sort((a, b) => compareInvoicesBySort(a, b, sortBy, sortOrder));
 
     return list;
-  }, [invoices, searchQuery, sortBy, sortOrder, showWrittenOff]);
+  }, [invoices, searchQuery, sortBy, sortOrder, showWrittenOff, viewMode, calendarStatusFilters]);
 
   const totalInvoicePages = Math.max(1, Math.ceil(filteredInvoices.length / INVOICES_PER_PAGE));
   const activeInvoicePage = Math.min(currentPage, totalInvoicePages);
@@ -1615,6 +1645,13 @@ export default function InvoicesPage() {
                             count: dayInvoices.filter((invoice) => invoice.invoice_status === status).length,
                           }))
                           .filter((entry) => entry.count > 0);
+                        const hasOverdueInvoice = dayInvoices.some((invoice) => invoice.invoice_status === "overdue");
+                        const hasDueInvoice = dayInvoices.some((invoice) => ["not sent", "unpaid"].includes(invoice.invoice_status));
+                        const dayCountClass = hasOverdueInvoice
+                          ? "has-overdue"
+                          : hasDueInvoice
+                            ? "has-due"
+                            : "";
 
                         return (
                           <div
@@ -1632,7 +1669,7 @@ export default function InvoicesPage() {
                           >
                             <div className="calendar-day-head">
                               <span className="calendar-day-number">{day.getDate()}</span>
-                              <span className="calendar-day-count">{dayInvoices.length}</span>
+                              <span className={`calendar-day-count ${dayCountClass}`.trim()}>{dayInvoices.length}</span>
                             </div>
 
                             <div className="calendar-day-dots">
@@ -2854,6 +2891,45 @@ export default function InvoicesPage() {
                 </button>
               </div>
             </div>
+
+            {viewMode === "calendar" && draftSortBy === "status" ? (
+              <div className="filter-modal-section">
+                <div className="filter-modal-label">
+                  <i className="ti ti-calendar-event" style={{ fontSize: 16 }} /> Calendar Status Visibility
+                </div>
+                <div className="status-filter-grid">
+                  {INVOICE_STATUS_FILTER_OPTIONS.map((option) => {
+                    const selected = draftCalendarStatusFilters.includes(option.value);
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        className={`filter-option-card${selected ? " selected" : ""}`}
+                        onClick={() => toggleDraftCalendarStatus(option.value)}
+                      >
+                        <i className={`ti ${selected ? "ti-check" : "ti-square"}`} /> {option.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div style={{ marginTop: 8, display: "flex", gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => setDraftCalendarStatusFilters(INVOICE_STATUS_FILTER_OPTIONS.map((option) => option.value))}
+                  >
+                    Select all
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => setDraftCalendarStatusFilters([])}
+                  >
+                    Clear all
+                  </button>
+                </div>
+              </div>
+            ) : null}
 
             <div className="filter-modal-section" style={{ marginBottom: 0 }}>
               <div className="filter-modal-label">

@@ -913,6 +913,16 @@ button {
   padding: 2px 6px;
 }
 
+.calendar-day-count.has-due {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.calendar-day-count.has-overdue {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
 .calendar-day-dots {
   display: flex;
   flex-wrap: wrap;
@@ -939,13 +949,13 @@ button {
 }
 
 .calendar-dot.dot-overdue {
-  background: #af0f1d;
+  background: #b91c1c;
   color: #ffffff;
 }
 
 .calendar-dot.dot-unpaid {
-  background: #c05621;
-  color: #ffffff;
+  background: #f59e0b;
+  color: #1f2937;
 }
 
 .calendar-dot.dot-voided {
@@ -1133,8 +1143,8 @@ tbody td {
 }
 
 .badge-unpaid {
-  background: #f3d6cf;
-  color: #af0f1dd3;
+  background: #fef3c7;
+  color: #92400e;
 }
 
 .badge-not-sent {
@@ -3128,8 +3138,14 @@ tbody td {
 }
 
 .badge-overdue {
-  background: #faece7;
-  color: #993c1d;
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.status-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .reminder-preview {
