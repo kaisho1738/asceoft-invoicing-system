@@ -1687,7 +1687,7 @@ export default function ClientsPage() {
                               <button
                                 type="button"
                                 className="action-btn"
-                                title={isAdminOrSuperAdmin ? "Delete" : "Only Admins can archive clients"}
+                                title={isAdminOrSuperAdmin ? "Archive" : "Only Admins can archive clients"}
                                 disabled={!isAdminOrSuperAdmin}
                                 onClick={(event) => {
                                   stopPropagation(event);
@@ -1970,7 +1970,7 @@ export default function ClientsPage() {
       }}>
         <div className="modal modal-confirm">
           <div className="modal-header">
-            <h2>Archine Client</h2>
+            <h2>Archive Client</h2>
             <button type="button" className="panel-close" onClick={closeDeleteConfirm}>
               <i className="ti ti-x" style={{ fontSize: 15 }} />
             </button>
