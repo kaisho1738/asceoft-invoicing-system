@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import html2pdf from "html2pdf.js";
 import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
-import { fetchInvoiceById, sendInvoiceEmail, fetchCompanyBranding } from "../api";
+import { fetchInvoiceById, sendInvoiceEmail, fetchCompanyBranding, getInvoiceUploadUrl } from "../api";
 import {
   TEMPLATES,
   TemplateCard,
@@ -84,14 +84,33 @@ export default function InvoiceBuilderPage() {
 
   async function handleSendInvoice() {
     if (!paperRef.current) return;
-    showToast("Sending invoice…", { duration: 0, type: "loading" });
+    showToast("Generating invoice PDF…", { duration: 0, type: "loading" });
     try {
-      const pdfBase64 = await generatePdfBase64(paperRef.current);
+      const pdfBlob = await generatePdfBlob(paperRef.current);
       const token = await getToken();
+
+      showToast("Uploading attachment…", { duration: 0, type: "loading" });
+      const { signedUrl, storagePath } = await getInvoiceUploadUrl(token, orgId, invoice.numericId);
+
+      const uploadRes = await fetch(signedUrl, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/pdf",
+        },
+        body: pdfBlob,
+      });
+
+      if (!uploadRes.ok) {
+        throw new Error("Failed to upload invoice attachment.");
+      }
+
+      showToast("Sending invoice email…", { duration: 0, type: "loading" });
+      const filename = `${invoice.id.replace(/\//g, "-")}_${invoice.client.name.replace(/\s+/g, "_")}.pdf`;
       await sendInvoiceEmail(token, orgId, invoice.numericId, {
         clientEmail: invoice.client.email,
         clientName: invoice.client.name,
-        attachment: buildAttachment(invoice, pdfBase64),
+        attachmentPath: storagePath,
+        filename,
       });
       showToast(`Invoice sent to ${invoice.client.email}`, { type: "success", duration: 3000 });
     } catch (err) {
@@ -100,21 +119,14 @@ export default function InvoiceBuilderPage() {
     }
   }
 
-  async function generatePdfBase64(element) {
+  async function generatePdfBlob(element) {
     const opt = {
       margin: 0,
       image: { type: "png", quality: 1 },
       html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff" },
       jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
     };
-    // returns a full data URI
-    const dataUri = await html2pdf().set(opt).from(element).outputPdf("datauristring");
-    return dataUri.split(",")[1]; // strip the prefix, keep raw base64
-  }
-
-  function buildAttachment(invoice, pdfBase64) {
-    const filename = `${invoice.id.replace(/\//g, "-")}_${invoice.client.name.replace(/\s+/g, "_")}.pdf`;
-    return { filename, content: pdfBase64, contentType: "application/pdf" };
+    return await html2pdf().set(opt).from(element).outputPdf("blob");
   }
 
   useEffect(() => {
