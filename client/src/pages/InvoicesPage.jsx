@@ -2382,11 +2382,14 @@ export default function InvoicesPage() {
                     disabled={editingInvoiceId && !canEditSelectedInvoice}
                   >
                     <option value="">Select client...</option>
-                    {clients.map((client) => (
-                      <option key={client.customer_id} value={client.customer_id}>
-                        {getDisplayName(client)}
-                      </option>
-                    ))}
+                    {clients.map((client) => {
+                      const isArchived = Boolean(client.deleted_at);
+                      return (
+                        <option key={client.customer_id} value={client.customer_id} disabled={isArchived}>
+                          {getDisplayName(client)}{isArchived ? " (Archived)" : ""}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
                 <div className="form-group">

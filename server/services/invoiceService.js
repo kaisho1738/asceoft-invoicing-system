@@ -1,6 +1,7 @@
 import supabase from '../supabase.js';
 import * as invoiceRepo from '../repositories/invoiceRepository.js';
 import * as reminderRepo from '../repositories/reminderRepository.js';
+import * as clientRepo from '../repositories/clientRepository.js';
 import * as reminderService from './reminderService.js';
 import * as paymentService from './paymentService.js';
 import { sendEmail } from '../config/email.js'
@@ -214,6 +215,14 @@ export async function createInvoice(userId, body, orgId) {
     const companyId = await getUserCompanyId(userId, orgId);
     const internalUserId = await getUserInternalId(userId);
     const invoicePayload = normalizeInvoicePayload(body, { companyId, userId, internalUserId });
+
+    if (invoicePayload.client_id) {
+        const client = await clientRepo.findById(invoicePayload.client_id);
+        if (client && client.deleted_at) {
+            throw Object.assign(new Error('Error: The Client is archived'), { statusCode: 400 });
+        }
+    }
+
     const invoice = await invoiceRepo.create(invoicePayload);
 
     const immediateReminderRequested = Boolean(body.send_reminder_immediately || body.sendReminderImmediately);
@@ -350,6 +359,13 @@ export async function sendInvoice(userId, invoiceId, body = {}, orgId) {
 
     if (!existingInvoice || existingInvoice.company_id !== companyId) {
         throw Object.assign(new Error('Invoice not found'), { statusCode: 404 });
+    }
+
+    if (existingInvoice.client_id) {
+        const client = await clientRepo.findById(existingInvoice.client_id);
+        if (client && client.deleted_at) {
+            throw Object.assign(new Error('Error: The client is archived'), { statusCode: 400 });
+        }
     }
 
     const { clientEmail, clientName, attachmentPath, filename, attachment } = body;
