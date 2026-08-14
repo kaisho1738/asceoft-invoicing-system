@@ -288,41 +288,59 @@ export async function voidInvoice(userId, invoiceId, body = {}, orgId) {
     const internalUserId = await getUserInternalId(userId);
     const voidReason = String(body.void_reason || body.voidReason || '').trim();
     const invoiceItems = existingInvoice.items || existingInvoice.invoiceitems || [];
+    const zeroedItems = invoiceItems.map(item => ({
+        ...item,
+        unit_price: 0,
+        subtotal: 0,
+    }));
 
     const voidedInvoice = await invoiceRepo.update(invoiceId, {
         client_id: existingInvoice.client_id,
         company_id: existingInvoice.company_id,
         invoice_date: existingInvoice.invoice_date,
         due_date: existingInvoice.due_date,
-        total_amount: existingInvoice.total_amount,
+        total_amount: 0,
         invoice_status: 'voided',
         void_reason: voidReason,
         voided_at: new Date().toISOString(),
         created_by: existingInvoice.created_by,
         updated_by: internalUserId,
-        items: invoiceItems,
-    });
-
-    const replacementInvoice = await invoiceRepo.create({
-        client_id: existingInvoice.client_id,
-        company_id: existingInvoice.company_id,
-        invoice_date: existingInvoice.invoice_date,
-        due_date: existingInvoice.due_date,
-        total_amount: existingInvoice.total_amount,
-        invoice_status: 'not sent',
-        created_by: internalUserId,
-        updated_by: internalUserId,
-        items: invoiceItems,
+        items: zeroedItems,
     });
 
     return {
-        voided_invoice: serializeInvoice({ ...voidedInvoice, items: invoiceItems }, { hasReminders }),
-        replacement_invoice: serializeInvoice({ ...replacementInvoice, items: invoiceItems }, { hasReminders: false }),
+        voided_invoice: serializeInvoice({ ...voidedInvoice, items: zeroedItems }, { hasReminders }),
     };
 }
 
 function formatInvoiceLabelForSend(invoiceId) {
     return `INV-${String(invoiceId).padStart(4, '0')}`;
+}
+
+export async function getInvoiceUploadUrl(userId, invoiceId, orgId) {
+    const companyId = await getUserCompanyId(userId, orgId);
+    const existingInvoice = await invoiceRepo.findById(invoiceId);
+
+    if (!existingInvoice || existingInvoice.company_id !== companyId) {
+        throw Object.assign(new Error('Invoice not found'), { statusCode: 404 });
+    }
+
+    const storagePath = `${companyId}/${invoiceId}/${Date.now()}_invoice_${invoiceId}.pdf`;
+    const { data, error } = await supabase.storage
+        .from('generated-invoices')
+        .createSignedUploadUrl(storagePath);
+
+    if (error || !data) {
+        console.error('Failed to create signed upload URL:', error);
+        throw Object.assign(new Error(error?.message || 'Failed to create upload URL'), { statusCode: 500 });
+    }
+
+    return {
+        signedUrl: data.signedUrl,
+        token: data.token,
+        path: data.path || storagePath,
+        storagePath,
+    };
 }
 
 export async function sendInvoice(userId, invoiceId, body = {}, orgId) {
@@ -334,13 +352,13 @@ export async function sendInvoice(userId, invoiceId, body = {}, orgId) {
         throw Object.assign(new Error('Invoice not found'), { statusCode: 404 });
     }
 
-    const { clientEmail, clientName, attachment } = body;
+    const { clientEmail, clientName, attachmentPath, filename, attachment } = body;
 
     if (!clientEmail) {
         throw Object.assign(new Error('Client email is required to send invoice'), { statusCode: 400 });
     }
 
-    if (!attachment || !attachment.content) {
+    if (!attachmentPath && (!attachment || !attachment.content)) {
         throw Object.assign(new Error('PDF attachment is required'), { statusCode: 400 });
     }
 
@@ -358,19 +376,41 @@ export async function sendInvoice(userId, invoiceId, body = {}, orgId) {
     let sentReminder = null;
 
     try {
+        let emailAttachment;
+
+        if (attachmentPath) {
+            const { data: fileBlob, error: downloadError } = await supabase.storage
+                .from('generated-invoices')
+                .download(attachmentPath);
+
+            if (downloadError || !fileBlob) {
+                throw Object.assign(
+                    new Error(`Failed to retrieve invoice attachment from storage: ${downloadError?.message || 'File not found'}`),
+                    { statusCode: 400 }
+                );
+            }
+
+            const fileBuffer = Buffer.from(await fileBlob.arrayBuffer());
+            emailAttachment = {
+                filename: filename || `${invoiceLabel}.pdf`,
+                content: fileBuffer,
+                contentType: 'application/pdf',
+            };
+        } else {
+            emailAttachment = {
+                filename: attachment.filename || `${invoiceLabel}.pdf`,
+                content: attachment.content,
+                encoding: 'base64',
+                contentType: attachment.contentType || 'application/pdf',
+            };
+        }
+
         await sendEmail({
             to: clientEmail,
             subject: `Invoice ${invoiceLabel} from ${companyName}`,
             html: actualInvoice({ clientName, invoiceLabel, dueDate, companyName }),
             messageId: invoiceMessageId,
-            attachments: [
-                {
-                    filename: attachment.filename,
-                    content: attachment.content,
-                    encoding: 'base64',
-                    contentType: attachment.contentType,
-                },
-            ],
+            attachments: [emailAttachment],
         });
 
         // Track the invoice send as a reminder-type row so client replies to the
@@ -400,7 +440,12 @@ export async function sendInvoice(userId, invoiceId, body = {}, orgId) {
         });
 
         const hasReminders = (await reminderRepo.findByInvoiceId(invoiceId)).length > 0;
-        return serializeInvoice({ ...updatedInvoice, items: invoiceItems }, { hasReminders });
+        return {
+            message: `Invoice sent successfully to ${clientEmail}`,
+            invoice_id: invoiceId,
+            status: updatedInvoice.invoice_status,
+            invoice: serializeInvoice({ ...updatedInvoice, items: invoiceItems }, { hasReminders }),
+        };
     } catch (err) {
         const errorMessage = err?.message || 'Failed to send invoice email';
         if (!sentReminder) {
@@ -413,6 +458,14 @@ export async function sendInvoice(userId, invoiceId, body = {}, orgId) {
             });
         }
         throw Object.assign(new Error(errorMessage), { statusCode: err?.statusCode || 400 });
+    } finally {
+        if (attachmentPath) {
+            try {
+                await supabase.storage.from('generated-invoices').remove([attachmentPath]);
+            } catch (cleanupErr) {
+                console.error('Failed to cleanup generated invoice PDF from storage:', cleanupErr);
+            }
+        }
     }
 }
 
@@ -581,13 +634,26 @@ async function getUserCompanyId(userId, orgId) {
 }
 
 async function getUserInternalId(userId) {
-    const { data: userData, error: userError } = await supabase
+    let { data: userData, error: userError } = await supabase
         .from('users')
         .select('user_id')
         .eq('clerk_user_id', userId)
-        .single();
+        .maybeSingle();
 
-    if (userError || !userData) {
+    if (!userData) {
+        const { data: newUser, error: insertError } = await supabase
+            .from('users')
+            .insert({ clerk_user_id: userId })
+            .select('user_id')
+            .maybeSingle();
+
+        if (newUser?.user_id) {
+            return newUser.user_id;
+        }
+
+        if (userError || insertError) {
+            console.error('getUserInternalId lookup/insert error:', userError || insertError);
+        }
         throw Object.assign(new Error('User not found in database'), { statusCode: 404 });
     }
 

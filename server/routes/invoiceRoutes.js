@@ -236,6 +236,27 @@ router.delete('/:invoiceId/replies/:replyId/attachments/:attachmentId', requireA
     }
 });
 
+// GET /api/invoices/:invoiceId/upload-url
+router.get('/:invoiceId/upload-url', requireAuth(), async (req, res) => {
+    try {
+        const { userId, orgId } = getAuth(req);
+        if (!orgId) {
+            return res.status(403).json({ message: 'Select an organization' });
+        }
+
+        const invoiceId = Number(req.params.invoiceId);
+        if (Number.isNaN(invoiceId)) {
+            return res.status(400).json({ message: 'Invalid invoice id' });
+        }
+
+        const uploadInfo = await invoiceService.getInvoiceUploadUrl(userId, invoiceId, orgId);
+        res.json(uploadInfo);
+    } catch (err) {
+        console.error('GET /api/invoices/:invoiceId/upload-url error:', err);
+        res.status(err.statusCode || 500).json({ message: err.message });
+    }
+});
+
 // POST /api/invoices/:invoiceId/send
 router.post('/:invoiceId/send', requireAuth(), async (req, res) => {
     try {

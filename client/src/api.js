@@ -182,6 +182,13 @@ export async function fetchInvoiceReminders(token, orgId, invoiceId) {
   return handleResponse(response);
 }
 
+export async function getInvoiceUploadUrl(token, orgId, invoiceId) {
+  const response = await fetch(`${API_BASE}/invoices/${invoiceId}/upload-url`, {
+    headers: getHeaders(token, orgId)
+  });
+  return handleResponse(response);
+}
+
 export async function sendInvoiceEmail(token, orgId, invoiceId, emailData) {
   const response = await fetch(`${API_BASE}/invoices/${invoiceId}/send`, {
     method: 'POST',
