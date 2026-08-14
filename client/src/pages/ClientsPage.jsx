@@ -72,7 +72,7 @@ function getClientStatus(client, allInvoices) {
   const twoYearsAgo = new Date();
   twoYearsAgo.setFullYear(twoYearsAgo.getFullYear() - 2);
   const clientInvoices = allInvoices.filter((inv) => inv.client_id === client.customer_id);
-  const hasCurrentInvoice = clientInvoices.some((inv) => inv.status !== "paid" && inv.status !== "written off");
+  const hasCurrentInvoice = clientInvoices.some((inv) => inv.invoice_status !== "paid" && inv.invoice_status !== "written off");
   const hasRecentInvoice = clientInvoices.some(
     (inv) => new Date(inv.created_at || inv.invoice_date || inv.date) >= twoYearsAgo
   );
@@ -186,7 +186,7 @@ function buildExistingInvoiceComparisonSignature(invoice) {
   return [
     normalizeCompareText(invoice.invoice_date),
     normalizeCompareText(invoice.due_date),
-    normalizeCompareText(invoice.status || invoice.invoice_status),
+    normalizeCompareText(invoice.invoice_status),
     normalizeCompareText(invoice.payment_status),
     String(Number(invoice.total_amount || 0).toFixed(2)),
     itemSignature,
@@ -268,7 +268,7 @@ async function exportClientInvoicesPdf(client, clientInvoices, templateId) {
         </div>
         <div style="text-align:right;">
           <div style="font-weight:bold; font-size:16px; color:#111827;">${formatCurrency(inv.total_amount || 0)}</div>
-          <span style="font-size:11px; text-transform:uppercase; font-weight:700; color:${inv.status === 'paid' ? '#059669' : '#dc2626'};">${inv.status}</span>
+          <span style="font-size:11px; text-transform:uppercase; font-weight:700; color:${inv.invoice_status === 'paid' ? '#059669' : '#dc2626'};">${inv.invoice_status}</span>
         </div>
       </div>
       <table style="width:100%; border-collapse:collapse; font-size:12px;">
@@ -1141,7 +1141,7 @@ export default function ClientsPage() {
         if (normalizeCompareText(invoice.invoice_date) === normalizeCompareText(invoicePayload.invoice_date)) score += 2;
         if (normalizeCompareText(invoice.due_date) === normalizeCompareText(invoicePayload.due_date)) score += 1;
         if (Number(invoice.total_amount || 0).toFixed(2) === Number(invoicePayload.total_amount || 0).toFixed(2)) score += 2;
-        if (normalizeCompareText(invoice.status || invoice.invoice_status) === normalizeCompareText(invoicePayload.invoice_status)) score += 1;
+        if (normalizeCompareText(invoice.invoice_status) === normalizeCompareText(invoicePayload.invoice_status)) score += 1;
 
         if (score > bestScore) {
           bestScore = score;

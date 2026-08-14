@@ -300,18 +300,24 @@ function isSameCalendarDay(dateValue, dayDate) {
 }
 
 function getInvoiceStatus(invoice) {
-  return invoice?.invoice_status || invoice?.status || "not sent";
+  if (!invoice?.invoice_status) {
+    throw new Error(`Invoice status missing for invoice ${invoice?.invoice_id || "unknown"}`);
+  }
+  return invoice.invoice_status;
 }
 
 function canEditInvoice(invoice) {
+  if (!invoice) return false;
   return getInvoiceStatus(invoice) === "not sent";
 }
 
 function canVoidInvoice(invoice) {
+  if (!invoice) return false;
   return ["unpaid", "not sent"].includes(getInvoiceStatus(invoice));
 }
 
 function canSendReminder(invoice) {
+  if (!invoice) return false;
   const status = getInvoiceStatus(invoice);
   return status !== "not sent" && status !== "voided" && status !== "written off";
 }
@@ -467,7 +473,7 @@ export default function InvoicesPage() {
   const filteredInvoices = useMemo(() => {
     let list = [...invoices];
     if (!showWrittenOff) {
-      list = list.filter((inv) => inv.status !== "written off");
+      list = list.filter((inv) => inv.invoice_status !== "written off");
     }
     if (searchQuery.trim()) {
       list = list.filter((inv) => matchesInvoiceSearch(inv, searchQuery));
@@ -548,7 +554,7 @@ export default function InvoicesPage() {
   const overdueTotal = useMemo(
     () =>
       invoices
-        .filter((inv) => inv.status === "overdue")
+        .filter((inv) => inv.invoice_status === "overdue")
         .reduce((sum, inv) => sum + Number(inv.total_amount || 0), 0),
     [invoices],
   );
@@ -562,7 +568,7 @@ export default function InvoicesPage() {
         return Boolean(dueDate)
           && dueDate > today
           && dueDate <= cutoff
-          && !["paid", "voided"].includes(invoice.status);
+          && !["paid", "voided"].includes(invoice.invoice_status);
       })
       .reduce((sum, invoice) => sum + Number(invoice.total_amount || 0), 0);
   }, [invoices]);
@@ -1088,7 +1094,7 @@ export default function InvoicesPage() {
     setSelectedClientId(String(invoice.customer_id ?? invoice.client_id ?? ""));
     setInvoiceDate(invoice.invoice_date);
     setDueDate(invoice.due_date);
-    setInvoiceStatus(invoice.status);
+    setInvoiceStatus(invoice.invoice_status);
     setEditingInvoiceId(invoice.invoice_id);
     setVoidReason(invoice.void_reason || "");
 
@@ -1411,7 +1417,7 @@ export default function InvoicesPage() {
                                 type="button"
                                 className="action-btn"
                                 title="Generate PDF"
-                                disabled={invoice.status === "voided" || pdfLoadingId === invoice.invoice_id}
+                                disabled={invoice.invoice_status === "voided" || pdfLoadingId === invoice.invoice_id}
                                 onClick={(e) => {
                                   stopPropagation(e);
                                   openPdfPreviewMenu(invoice);
@@ -1544,7 +1550,7 @@ export default function InvoicesPage() {
                         const dayStatusCounts = ["paid", "overdue", "unpaid", "voided"]
                           .map((status) => ({
                             status,
-                            count: dayInvoices.filter((invoice) => invoice.status === status).length,
+                            count: dayInvoices.filter((invoice) => invoice.invoice_status === status).length,
                           }))
                           .filter((entry) => entry.count > 0);
 
@@ -1613,8 +1619,8 @@ export default function InvoicesPage() {
                         >
                           <div className="calendar-invoice-chip-top">
                             <span className="calendar-invoice-id">{formatInvoiceId(invoice.invoice_id)}</span>
-                            <span className={`badge ${statusBadgeClass(invoice.status)}`}>
-                              {formatInvoiceStatus(invoice.status)}
+                            <span className={`badge ${statusBadgeClass(invoice.invoice_status)}`}>
+                              {formatInvoiceStatus(invoice.invoice_status)}
                             </span>
                           </div>
                           <div className="calendar-invoice-chip-meta">
@@ -1724,7 +1730,7 @@ export default function InvoicesPage() {
                         ))}
                       </div>
                     </div>
-                    {selectedInvoice.status === "voided" && selectedInvoice.void_reason && (
+                    {selectedInvoice.invoice_status === "voided" && selectedInvoice.void_reason && (
                       <div style={{ gridColumn: "1 / -1" }}>
                         <div style={{ fontSize: "11px", color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: "4px" }}>
                           Void note
@@ -1814,7 +1820,7 @@ export default function InvoicesPage() {
                     type="button"
                     className="btn btn-ghost"
                     title="Generate PDF"
-                    disabled={selectedInvoice.status === "voided" || pdfLoadingId === selectedInvoice.invoice_id}
+                    disabled={selectedInvoice.invoice_status === "voided" || pdfLoadingId === selectedInvoice.invoice_id}
                     onClick={() => {
                       openPdfPreviewMenu(selectedInvoice);
                     }}
@@ -1892,7 +1898,7 @@ export default function InvoicesPage() {
                       <div className="pdf-preview-summary-label">Invoice details</div>
                       <div className="pdf-preview-summary-meta">Invoice date: {formatDisplayDate(pdfPreviewInvoice.invoice_date)}</div>
                       <div className="pdf-preview-summary-meta">Due date: {formatDisplayDate(pdfPreviewInvoice.due_date)}</div>
-                      <div className="pdf-preview-summary-meta">Status: {formatInvoiceStatus(pdfPreviewInvoice.status)}</div>
+                      <div className="pdf-preview-summary-meta">Status: {formatInvoiceStatus(pdfPreviewInvoice.invoice_status)}</div>
                     </div>
                   </div>
 
@@ -2007,7 +2013,7 @@ export default function InvoicesPage() {
                   <div style={{ fontSize: "14px", fontWeight: 600 }}>{voidMenuInvoice.client_name}</div>
                   <div style={{ color: "var(--color-text-secondary)", fontSize: "13px" }}>{voidMenuInvoice.client_email}</div>
                   <div style={{ color: "var(--color-text-secondary)", fontSize: "13px" }}>
-                    Status: {formatInvoiceStatus(voidMenuInvoice.status)}
+                    Status: {formatInvoiceStatus(voidMenuInvoice.invoice_status)}
                   </div>
                   <div style={{ color: "var(--color-text-secondary)", fontSize: "13px" }}>
                     Total: {formatCurrency(voidMenuInvoice.total_amount)}

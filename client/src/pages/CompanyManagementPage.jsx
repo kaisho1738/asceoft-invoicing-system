@@ -100,6 +100,10 @@ function buildInvoiceExportRows(invoices) {
         const invoiceId = invoice.invoice_id ?? invoice.id ?? "";
         const invoiceNumber = invoice.invoice_number || invoice.number || (invoiceId ? `INV-${String(invoiceId).padStart(4, "0")}` : "");
 
+        if (!invoice.invoice_status) {
+            throw new Error(`Invoice status missing for invoice ${invoiceId || "unknown"}`);
+        }
+
         return [
             invoiceId,
             invoiceNumber,
@@ -107,10 +111,10 @@ function buildInvoiceExportRows(invoices) {
             displayName,
             invoice.invoice_date || invoice.date || "",
             invoice.due_date || "",
-            invoice.status || invoice.invoice_status || "",
+            invoice.invoice_status,
             invoice.payment_status || "",
             Number(invoice.total_amount ?? 0).toFixed(2),
-            invoice.currency || "PHP",
+            "PHP",
             invoice.created_at || "",
             invoice.updated_at || "",
         ];
