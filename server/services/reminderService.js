@@ -151,11 +151,11 @@ export async function sendReminderEmail(invoice, companyId, reminder) {
             messageId,
         });
 
-        await reminderRepo.updateMessageId(reminder.reminder_id, messageId);
+        return await reminderRepo.updateMessageId(reminder.reminder_id, messageId);
     } catch (err) {
         const errorMessage = formatDeliveryError(err);
         console.error(`Email send failed for ${invoiceLabel} to ${recipientEmail}:`, errorMessage);
-        await reminderRepo.updateStatus(reminder.reminder_id, {
+        return await reminderRepo.updateStatus(reminder.reminder_id, {
             status: 'failed',
         });
     }
@@ -175,7 +175,8 @@ export async function createInvoiceReminder(userId, invoiceId, body, orgId) {
     const serialized = serializeReminder(reminder);
 
     if (reminderPayload.status === 'sent') {
-        await sendReminderEmail(invoice, companyId, reminder);
+        const sent = await sendReminderEmail(invoice, companyId, reminder);
+        if (sent) return serializeReminder(sent);
     }
 
     return serialized;

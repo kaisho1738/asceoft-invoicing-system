@@ -5,6 +5,7 @@ import express from 'express';
 import cors from 'cors';
 import { appAuthMiddleware } from './auth.js';
 import webhookRoutes from './routes/webhookRoutes.js';
+import cronRoutes from './routes/cronRoutes.js';
 import clientRoutes from './routes/clientRoutes.js';
 import invoiceRoutes from './routes/invoiceRoutes.js';
 import companyRoutes from './routes/companyRoutes.js';
@@ -15,6 +16,9 @@ app.use(cors({ origin: allowedOrigin }));
 
 // Webhook placed before express & auth to maintain raw body signiture verification (svix) and bypass regular auth
 app.use('/api/webhooks', webhookRoutes);
+
+// Email-polling through Supabase cron, protected by CRON_SECRET
+app.use('/api/cron', cronRoutes);
 
 app.use(express.json({ limit: '10mb' }));
 app.use(appAuthMiddleware);
