@@ -143,6 +143,7 @@ CREATE TABLE reminders (
   reminder_type VARCHAR,
   status ReminderStatus,
   recipient_email VARCHAR,
+  error_message VARCHAR,
   message_id VARCHAR,
   created_at TIMESTAMP DEFAULT now()
 );

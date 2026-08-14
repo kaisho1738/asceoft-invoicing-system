@@ -45,3 +45,20 @@ export async function updateMessageId(reminderId, messageId) {
     if (error) throw error;
     return data;
 }
+
+export async function updateStatus(reminderId, updates) {
+    const nextValues = { ...updates };
+    if (!('status' in nextValues) && !('message_id' in nextValues)) {
+        return null;
+    }
+
+    const { data, error } = await supabase
+        .from('reminders')
+        .update(nextValues)
+        .eq('reminder_id', reminderId)
+        .select(REMINDER_SELECT)
+        .single();
+
+    if (error) throw error;
+    return data;
+}

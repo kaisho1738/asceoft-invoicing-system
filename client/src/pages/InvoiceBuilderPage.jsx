@@ -16,15 +16,17 @@ import {
    Toast helper
    ───────────────────────────────────────────── */
 function useToast() {
-  const [toast, setToast] = useState({ visible: false, msg: "" });
+  const [toast, setToast] = useState({ visible: false, msg: "", type: "success" });
   const timerRef = useRef(null);
 
-  const showToast = (msg, duration = 3000) => {
+  const showToast = (msg, { duration = 3000, type = "success" } = {}) => {
     if (timerRef.current) clearTimeout(timerRef.current);
-    setToast({ visible: true, msg });
-    timerRef.current = setTimeout(() => {
-      setToast({ visible: false, msg: "" });
-    }, duration);
+    setToast({ visible: true, msg, type });
+    if (duration > 0) {
+      timerRef.current = setTimeout(() => {
+        setToast({ visible: false, msg: "", type: "success" });
+      }, duration);
+    }
   };
 
   useEffect(() => {
@@ -82,7 +84,7 @@ export default function InvoiceBuilderPage() {
 
   async function handleSendInvoice() {
     if (!paperRef.current) return;
-    showToast("Sending invoice…");
+    showToast("Sending invoice…", { duration: 0, type: "loading" });
     try {
       const pdfBase64 = await generatePdfBase64(paperRef.current);
       const token = await getToken();
@@ -91,10 +93,10 @@ export default function InvoiceBuilderPage() {
         clientName: invoice.client.name,
         attachment: buildAttachment(invoice, pdfBase64),
       });
-      showToast(`Invoice sent to ${invoice.client.email}`);
+      showToast(`Invoice sent to ${invoice.client.email}`, { type: "success", duration: 3000 });
     } catch (err) {
       console.error("Failed to send invoice:", err);
-      showToast("Failed to send invoice.");
+      showToast(err?.message || "Failed to send invoice.", { type: "error", duration: 5000 });
     }
   }
 
@@ -534,8 +536,12 @@ export default function InvoiceBuilderPage() {
       </div>
 
       {/* ── TOAST ── */}
-      <div className={`ib-toast${toast.visible ? " show" : ""}`} role="status" aria-live="polite">
-        <i className="ti ti-circle-check" aria-hidden="true" />
+      <div className={`ib-toast${toast.visible ? " show" : ""} ib-toast-${toast.type}`} role="status" aria-live="polite">
+        <i
+          className={`ti ${toast.type === "loading" ? "ti-loader-2" : toast.type === "error" ? "ti-x-circle" : "ti-circle-check"}`}
+          aria-hidden="true"
+          style={toast.type === "loading" ? { animation: "spin 1s linear infinite" } : {}}
+        />
         <span>{toast.msg}</span>
       </div>
     </div>

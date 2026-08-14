@@ -10,7 +10,7 @@ const REMINDER_TYPE_MAP = {
     manual: 'send_now',
 };
 
-function serializeReminder(reminder) {
+export function serializeReminder(reminder) {
     return {
         reminder_id: reminder.reminder_id,
         invoice_id: reminder.invoice_id,
@@ -18,6 +18,8 @@ function serializeReminder(reminder) {
         reminder_type: reminder.reminder_type,
         status: reminder.status,
         recipient_email: reminder.recipient_email,
+        error_message: reminder.error_message || null,
+        message_id: reminder.message_id || null,
         created_at: reminder.created_at,
     };
 }
@@ -102,6 +104,11 @@ export function formatCurrency(amount) {
     return `₱${numericAmount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+function formatDeliveryError(error) {
+    const rawMessage = error?.message || String(error || 'Email delivery failed');
+    return rawMessage.replace(/\s+/g, ' ').trim().slice(0, 140) || 'Email delivery failed';
+}
+
 export function normalizeReminderPayload(body = {}, invoice) {
     const reminderType = normalizeReminderType(body.reminder_type || body.reminderType);
     const isImmediate = reminderType === 'send_now';
@@ -146,7 +153,11 @@ export async function sendReminderEmail(invoice, companyId, reminder) {
 
         await reminderRepo.updateMessageId(reminder.reminder_id, messageId);
     } catch (err) {
-        console.error(`Email send failed for ${invoiceLabel} to ${recipientEmail}:`, err.message);
+        const errorMessage = formatDeliveryError(err);
+        console.error(`Email send failed for ${invoiceLabel} to ${recipientEmail}:`, errorMessage);
+        await reminderRepo.updateStatus(reminder.reminder_id, {
+            status: 'failed',
+        });
     }
 }
 

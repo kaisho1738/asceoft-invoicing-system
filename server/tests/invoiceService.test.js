@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { normalizeInvoicePayload } from '../services/invoiceService.js';
+import { serializeReminder } from '../services/reminderService.js';
 
 test('normalizeInvoicePayload maps frontend invoice data into database fields', () => {
   const payload = normalizeInvoicePayload(
@@ -66,4 +67,20 @@ test('normalizeInvoicePayload preserves voided invoices and handles overdue sele
 
   assert.equal(payload.invoice_status, 'overdue');
   assert.equal(payload.void_reason, 'Duplicate invoice');
+});
+
+test('serializeReminder preserves failed delivery details for invoice history', () => {
+  const reminder = serializeReminder({
+    reminder_id: 101,
+    invoice_id: 105,
+    sent_at: null,
+    reminder_type: 'invoice',
+    status: 'failed',
+    recipient_email: 'bad.email',
+    error_message: 'Invalid email address',
+    created_at: '2026-08-14T00:00:00Z',
+  });
+
+  assert.equal(reminder.status, 'failed');
+  assert.equal(reminder.error_message, 'Invalid email address');
 });
