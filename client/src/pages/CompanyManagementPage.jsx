@@ -599,8 +599,8 @@ function CompanyDetailsTab() {
 }
 
 function UserManagementTab() {
-    const { getToken, orgId, orgRole } = useAuth();
-    const canInvite = orgRole === "org:super_admin" || orgRole === "org:admin" || !orgRole;
+    const { getToken, orgId, orgRole, has } = useAuth();
+    const canInvite = orgRole === "org:super_admin" || orgRole === "org:admin" || (has && has({ permission: "org:invite_member:invite_member" })) || !orgRole;
     const [email, setEmail] = useState("");
     const [loading, setLoading] = useState(false);
     const [feedback, setFeedback] = useState({ error: "", message: "" });

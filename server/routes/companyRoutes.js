@@ -117,10 +117,10 @@ router.post('/invite', requireAuth(), requireRole(['org:super_admin', 'org:admin
         }
 
         const auth = getAuth(req);
-        const hasPermission = auth.has ? auth.has({ permission: 'org:admin_exclusive_invite:admin_invite_member' }) : true;
+        const hasPermission = auth.has ? auth.has({ permission: 'org:invite_member:invite_member' }) : true;
 
         if (!hasPermission) {
-            return res.status(403).json({ message: 'Unauthorized: missing org:admin_exclusive_invite:admin_invite_member permission' });
+            return res.status(403).json({ message: 'Unauthorized: missing org:invite_member:invite_member permission' });
         }
 
         const { emailAddress } = req.body;
