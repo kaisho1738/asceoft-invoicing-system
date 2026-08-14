@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Show, useAuth } from "../auth";
 import html2pdf from "html2pdf.js";
-import { createRoot } from "react-dom/client";
 import {
   fetchClients,
   fetchAllInvoices,
@@ -20,7 +19,7 @@ import {
   unarchiveClient,
   sendArchiveReminder,
 } from "../api";
-import { TEMPLATES, TemplateCard, InvoicePaper, getNormalizedInvoice } from "../components/templates/InvoiceTemplates";
+import { TEMPLATES, TemplateCard } from "../components/templates/InvoiceTemplates";
 import AppShell from "../components/AppShell";
 import {
   CLIENT_IMPORT_COLUMNS,
@@ -240,81 +239,74 @@ const CUSTOMER_TABS = [
 
 async function exportClientInvoicesPdf(client, clientInvoices, templateId) {
   const container = document.createElement("div");
-  container.style.position = "absolute";
-  container.style.left = "-9999px";
-  container.style.top = "0";
-  container.style.width = "750px";
+  container.style.padding = "24px";
+  container.style.fontFamily = "sans-serif";
+  container.style.color = "#111827";
   container.style.background = "#ffffff";
-  document.body.appendChild(container);
 
-  const root = createRoot(container);
+  const header = document.createElement("div");
+  header.style.borderBottom = "2px solid #e5e7eb";
+  header.style.paddingBottom = "12px";
+  header.style.marginBottom = "20px";
+  header.innerHTML = `
+    <h2 style="margin:0 0 4px 0; font-size:20px;">Client Invoice Records (${(templateId || 'MINIMAL').toUpperCase()} TEMPLATE)</h2>
+    <p style="margin:0; color:#4b5563; font-size:13px;">Client: <strong>${client.display_name || getDisplayName(client)}</strong> | Date Exported: ${new Date().toLocaleDateString()}</p>
+  `;
+  container.appendChild(header);
 
-  if (!client) {
-    throw new Error("Client data not found");
-  }
-  if (!Array.isArray(clientInvoices) || clientInvoices.length === 0) {
-    throw new Error("No invoices found to export for this client");
-  }
+  clientInvoices.forEach((inv) => {
+    const invDiv = document.createElement("div");
+    invDiv.style.marginBottom = "24px";
+    invDiv.style.padding = "16px";
+    invDiv.style.border = "1px solid #e5e7eb";
+    invDiv.style.borderRadius = "8px";
 
-  const normalizedList = clientInvoices.map((inv) => {
-    if (!inv) {
-      throw new Error("Invoice data not found");
-    }
-    const invClient = inv.client || client;
-    if (!invClient) {
-      throw new Error(`Client data not found for invoice #${inv.invoice_id || inv.id || "unknown"}`);
-    }
-    const invoiceToNormalize = {
-      ...inv,
-      client: invClient,
-    };
-    return getNormalizedInvoice(invoiceToNormalize);
-  });
-
-  root.render(
-    <div style={{ background: "#ffffff", color: "#111827", padding: "12px" }}>
-      {normalizedList.map((normInv, idx) => (
-        <div
-          key={normInv.id || idx}
-          style={{
-            pageBreakAfter: idx < normalizedList.length - 1 ? "always" : "auto",
-            marginBottom: idx < normalizedList.length - 1 ? "32px" : "0",
-          }}
-        >
-          <InvoicePaper
-            templateId={templateId || "minimal"}
-            invoice={normInv}
-            footerNote="Thank you for your business."
-          />
+    const items = inv.items || inv.invoiceitems || [];
+    invDiv.innerHTML = `
+      <div style="display:flex; justify-content:space-between; margin-bottom:12px;">
+        <div>
+          <h3 style="margin:0; font-size:16px;">Invoice #${inv.invoice_id}</h3>
+          <p style="margin:4px 0 0; color:#6b7280; font-size:12px;">Date: ${inv.invoice_date || 'N/A'} | Due: ${inv.due_date || 'N/A'}</p>
         </div>
-      ))}
-    </div>
-  );
-
-  // Allow DOM to flush and styles to render
-  await new Promise((resolve) => setTimeout(resolve, 300));
+        <div style="text-align:right;">
+          <div style="font-weight:bold; font-size:16px; color:#111827;">${formatCurrency(inv.total_amount || 0)}</div>
+          <span style="font-size:11px; text-transform:uppercase; font-weight:700; color:${inv.invoice_status === 'paid' ? '#059669' : '#dc2626'};">${inv.invoice_status}</span>
+        </div>
+      </div>
+      <table style="width:100%; border-collapse:collapse; font-size:12px;">
+        <thead>
+          <tr style="background:#f9fafb; text-align:left;">
+            <th style="padding:6px 8px; border-bottom:1px solid #e5e7eb;">Item / Description</th>
+            <th style="padding:6px 8px; border-bottom:1px solid #e5e7eb; text-align:center;">Qty</th>
+            <th style="padding:6px 8px; border-bottom:1px solid #e5e7eb; text-align:right;">Unit Price</th>
+            <th style="padding:6px 8px; border-bottom:1px solid #e5e7eb; text-align:right;">Subtotal</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${items.map(item => `
+            <tr>
+              <td style="padding:6px 8px; border-bottom:1px solid #f3f4f6;">${item.description || 'Item'}</td>
+              <td style="padding:6px 8px; border-bottom:1px solid #f3f4f6; text-align:center;">${item.quantity || 1}</td>
+              <td style="padding:6px 8px; border-bottom:1px solid #f3f4f6; text-align:right;">${formatCurrency(item.unit_price || 0)}</td>
+              <td style="padding:6px 8px; border-bottom:1px solid #f3f4f6; text-align:right;">${formatCurrency(item.subtotal || 0)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+    container.appendChild(invDiv);
+  });
 
   const clientSlug = (client.display_name || getDisplayName(client) || "Client").replace(/[^a-zA-Z0-9_-]/g, "_");
   const opt = {
-    margin: 0,
-    filename: `Invoices_${clientSlug}_${templateId}.pdf`,
+    margin: 10,
+    filename: `Invoices_${clientSlug}_${templateId || 'minimal'}.pdf`,
     image: { type: "jpeg", quality: 0.98 },
-    html2canvas: {
-      scale: 2,
-      useCORS: true,
-      logging: false,
-      allowTaint: true,
-      backgroundColor: "#ffffff",
-    },
+    html2canvas: { scale: 2, useCORS: true },
     jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
   };
 
-  try {
-    await html2pdf().set(opt).from(container).save();
-  } finally {
-    root.unmount();
-    container.remove();
-  }
+  await html2pdf().set(opt).from(container).save();
 }
 
 const CLIENTS_PER_PAGE = 7;
