@@ -7,8 +7,14 @@ Returns non-formatted data, to be formatted in invoiceService functions.
 */
 const INVOICE_SELECT = `
   *,
+  company (
+    legal_name,
+    tin,
+    company_logo
+  ),
   client (
     client_id,
+    client_type,
     display_name,
     contactpersons (first_name, last_name, email),
     billinginformation (tin, billing_address, email)
@@ -16,10 +22,15 @@ const INVOICE_SELECT = `
   invoiceitems (
     invoice_item_id,
     invoice_id,
-    product_id,
+    description,
+    item_type,
     quantity,
     unit_price,
     subtotal
+  ),
+  users!created_by (
+    first_name,
+    last_name
   )
 `;
 
@@ -31,6 +42,17 @@ export async function findAllByCompanyId(companyId) {
 
     if (error) throw error;
     return data || [];
+}
+
+export async function markPastDueUnpaidAsOverdueByCompanyId(companyId, today) {
+    const { error } = await supabase
+        .from('invoices')
+        .update({ invoice_status: 'overdue' })
+        .eq('company_id', companyId)
+        .eq('invoice_status', 'unpaid')
+        .lt('due_date', today);
+
+    if (error) throw error;
 }
 
 export async function findById(invoiceId) {
@@ -54,21 +76,44 @@ export async function findByClientId(clientId) {
     return data || [];
 }
 
+export async function markPastDueUnpaidAsOverdueByClientId(clientId, today) {
+    const { error } = await supabase
+        .from('invoices')
+        .update({ invoice_status: 'overdue' })
+        .eq('client_id', clientId)
+        .eq('invoice_status', 'unpaid')
+        .lt('due_date', today);
+
+    if (error) throw error;
+}
+
 export async function create(invoiceData) {
     const { items = [], invoice_id, ...invoiceFields } = invoiceData;
     const { data, error } = await supabase
         .from('invoices')
         .insert(invoiceFields)
-        .select(INVOICE_SELECT)
+        .select()
         .single();
 
     if (error) throw error;
 
     if (items.length) {
-        console.warn('Skipping invoice item insert on create because invoiceitems requires product_id in the current schema.');
+        const itemRows = items.map(item => ({
+            invoice_id: data.invoice_id,
+            description: item.description,
+            item_type: item.item_type || 'product',
+            quantity: item.quantity,
+            unit_price: item.unit_price,
+            subtotal: item.subtotal,
+        }));
+        const { error: itemError } = await supabase
+            .from('invoiceitems')
+            .insert(itemRows);
+        if (itemError) throw itemError;
     }
 
-    return data;
+    // Re-fetch with related data after inserting items
+    return findById(data.invoice_id);
 }
 
 export async function update(invoiceId, updates) {
@@ -77,7 +122,7 @@ export async function update(invoiceId, updates) {
         .from('invoices')
         .update(invoiceFields)
         .eq('invoice_id', invoiceId)
-        .select(INVOICE_SELECT)
+        .select()
         .single();
 
     if (error) throw error;
@@ -90,10 +135,22 @@ export async function update(invoiceId, updates) {
     if (deleteError) throw deleteError;
 
     if (items.length) {
-        console.warn('Skipping invoice item insert on update because invoiceitems requires product_id in the current schema.');
+        const itemRows = items.map(item => ({
+            invoice_id: invoiceId,
+            description: item.description,
+            item_type: item.item_type || 'product',
+            quantity: item.quantity,
+            unit_price: item.unit_price,
+            subtotal: item.subtotal,
+        }));
+        const { error: itemError } = await supabase
+            .from('invoiceitems')
+            .insert(itemRows);
+        if (itemError) throw itemError;
     }
 
-    return data;
+    // Re-fetch with related data after updating items
+    return findById(invoiceId);
 }
 
 export async function remove(invoiceId) {
@@ -104,3 +161,35 @@ export async function remove(invoiceId) {
 
     if (error) throw error;
 }
+
+export async function writeOffInvoicesByClientId(clientId, voidReason = 'Client archived') {
+    const { data, error } = await supabase
+        .from('invoices')
+        .update({
+            invoice_status: 'written off',
+            void_reason: voidReason,
+            voided_at: new Date().toISOString()
+        })
+        .eq('client_id', clientId)
+        .neq('invoice_status', 'paid')
+        .select();
+
+    if (error) throw error;
+    return data || [];
+}
+
+export async function updatePaymentStatus(invoiceId, paymentStatus, extraFields = {}) {
+    const { error } = await supabase
+        .from('invoices')
+        .update({ payment_status: paymentStatus, ...extraFields })
+        .eq('invoice_id', invoiceId)
+        .select()
+        .single();
+
+    if (error) throw error;
+
+    // Re-fetch with related data (client billing/contact) so callers can
+    // build emails and serialize the full invoice shape.
+    return findById(invoiceId);
+}
+

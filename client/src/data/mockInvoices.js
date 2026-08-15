@@ -35,7 +35,7 @@ export const SEED_INVOICES = [
     invoice_date: "2026-06-01",
     due_date: "2026-06-30",
     total_amount: 450.5,
-    status: "partial",
+    status: "unpaid",
     items: [
       { description: "Office supplies", quantity: 10, unit_price: 25.5, subtotal: 255 },
       { description: "Delivery fee", quantity: 1, unit_price: 195.5, subtotal: 195.5 },

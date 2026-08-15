@@ -1,6 +1,9 @@
-import { useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { OrganizationSwitcher, UserButton } from "../auth";
+import { OrganizationSwitcher, UserButton, useAuth } from "../auth";
+import { fetchCompanyProfile, updateCompanyProfile } from "../api";
+import CompleteProfileModal from "./CompleteProfileModal";
+import logo from '../assets/logo-full.svg';
 
 export default function AppShell({
   breadcrumb,
@@ -13,6 +16,40 @@ export default function AppShell({
   setError,
   setMessage,
 }) {
+  const { getToken, orgId } = useAuth();
+  const [profile, setProfile] = useState(null);
+  const [showModal, setShowModal] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function checkProfile() {
+      if (!orgId) return;
+      try {
+        const token = await getToken();
+        const data = await fetchCompanyProfile(token, orgId);
+        if (isMounted && data) {
+          setProfile(data);
+          if (!data.is_profile_complete) {
+            setShowModal(true);
+          } else {
+            setShowModal(false);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to check company profile:", err);
+      }
+    }
+    checkProfile();
+    return () => { isMounted = false; };
+  }, [getToken, orgId]);
+
+  const handleProfileSubmit = async (profileData) => {
+    const token = await getToken();
+    const updated = await updateCompanyProfile(token, orgId, profileData);
+    setProfile(updated);
+    setShowModal(false);
+  };
+
   useEffect(() => {
     if (error || message) {
       const timer = setTimeout(() => {
@@ -27,18 +64,18 @@ export default function AppShell({
   const location = useLocation();
   const isClients = location.pathname === "/";
   const isInvoices = location.pathname === "/invoices";
+  const isCompanyMgmt = location.pathname === "/company-management";
 
   return (
     <div className="app-root">
       <aside className="sidebar">
         <div className="sidebar-logo">
           <div className="logo-mark">
-            <div className="logo-icon">
-              <i className="ti ti-receipt-2" />
-            </div>
             <div>
-              <div className="logo-text">Asceoft</div>
-              <div className="logo-sub">Invoicing</div>
+              <img
+                src={logo}
+                alt="Asceoft Invoicing Logo"
+              />
             </div>
           </div>
         </div>
@@ -60,15 +97,13 @@ export default function AppShell({
             <i className="ti ti-file-invoice" /> <span>Invoices</span>
             <span className="nav-badge">{invoiceCount}</span>
           </button>
-          <button type="button" className="nav-item">
-            <i className="ti ti-credit-card" /> <span>Payments</span>
-          </button>
-          <button type="button" className="nav-item">
-            <i className="ti ti-package" /> <span>Inventory</span>
-          </button>
           <div className="nav-label nav-label-spaced">System</div>
-          <button type="button" className="nav-item">
-            <i className="ti ti-settings" /> <span>Settings</span>
+          <button
+            type="button"
+            className={`nav-item${isCompanyMgmt ? " active" : ""}`}
+            onClick={() => navigate("/company-management")}
+          >
+            <i className="ti ti-building-community" /> <span>Company Management</span>
           </button>
         </nav>
         <div className="sidebar-footer">
@@ -111,6 +146,12 @@ export default function AppShell({
           {error || message}
         </footer>
       )}
+
+      <CompleteProfileModal
+        isOpen={showModal}
+        initialData={profile}
+        onSubmit={handleProfileSubmit}
+      />
     </div>
   );
 }

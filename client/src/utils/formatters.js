@@ -32,7 +32,19 @@ export function formatInvoiceId(invoiceId) {
 }
 
 export function formatCurrency(amount) {
-  return `₱${amount.toLocaleString("en-PH", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+  const numericAmount = Number(amount) || 0;
+  return `₱${numericAmount.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+export function formatDisplayDate(dateISO) {
+  if (!dateISO) return "";
+  const datePart = String(dateISO).slice(0, 10);
+  const date = new Date(`${datePart}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return dateISO;
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const year = date.getFullYear();
+  return `${day}/${month}/${year}`;
 }
 
 export function matchesClientSearch(client, query) {
@@ -51,13 +63,30 @@ export function matchesClientSearch(client, query) {
   return haystack.includes(q);
 }
 
+export function formatPaymentStatus(status) {
+  if (status === "approved") return "Approved";
+  if (status === "pending") return "Pending Review";
+  if (status === "rejected") return "Rejected";
+  if (status === "awaiting") return "Awaiting Payment";
+  return status || "Awaiting Payment";
+}
+
+export function paymentStatusBadgeClass(status) {
+  if (status === "approved") return "badge-active";
+  if (status === "pending") return "badge-pending";
+  if (status === "rejected") return "badge-rejected";
+  if (status === "awaiting") return "badge-awaiting";
+  return "badge-awaiting";
+}
+
 export function matchesInvoiceSearch(invoice, query) {
   const q = query.toLowerCase();
   const haystack = [
     formatInvoiceId(invoice.invoice_id),
     String(invoice.invoice_id),
     invoice.client_name,
-    invoice.status,
+    invoice.invoice_status,
+    invoice.payment_status,
     invoice.invoice_date,
     invoice.due_date,
     invoice.client_email,

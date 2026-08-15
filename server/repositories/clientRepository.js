@@ -16,6 +16,8 @@ export async function findAllByCompanyId(companyId) {
       client_type,
       display_name,
       document_status,
+      created_at,
+      deleted_at,
       clientdocument (
         document_id
       ),
@@ -47,6 +49,8 @@ export async function findById(clientId) {
       client_type,
       display_name,
       document_status,
+      created_at,
+      deleted_at,
       company_id,
       clientdocument (
         document_id
@@ -202,11 +206,25 @@ export async function updateDocumentStatus(clientId, documentStatus) {
 }
 
 export async function remove(clientId) {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('client')
-    .delete()
+    .update({ deleted_at: new Date().toISOString() })
     .eq('client_id', clientId)
+    .select()
+    .single();
 
-  if (error) throw error
-  return { client_id: clientId }
+  if (error) throw error;
+  return { client_id: clientId, deleted_at: data?.deleted_at };
+}
+
+export async function restore(clientId) {
+  const { data, error } = await supabase
+    .from('client')
+    .update({ deleted_at: null })
+    .eq('client_id', clientId)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return { client_id: clientId, deleted_at: null };
 }

@@ -5,6 +5,7 @@ create table if not exists public.companies (
   slug text,
   created_by text,
   tin text,
+  default_template text,
   created_at bigint,
   updated_at bigint default extract(epoch from now())
 );
